@@ -159,7 +159,7 @@ const Voice = (() => {
   // Variaciones fonéticas que el reconocedor puede generar:
   //   vozurbana, voz urbana, bosurbana, bos urbana,
   //   vosurbana, vos urbana, bozurbana, boz urbana
-  const WAKE_REGEX = /^(?:voz\s?urbana|bos\s?urbana|vos\s?urbana|boz\s?urbana|boz\s?ur\s?bana|voz\s?ur\s?bana)\s*/i;
+  const WAKE_REGEX = /^(?:voz\s?urbana|bos\s?urbana|vos\s?urbana|boz\s?urbana|boz\s?ur\s?bana|voz\s?ur\s?bana|foz\s?urbana|pos\s?urbana|voz\s?ur\s?vana|bos\s?ur\s?bana|vozurbana|bosurbana)\s*/i;
 
   function _hasWakeWord(text) {
     return WAKE_REGEX.test(text.trim());
@@ -232,9 +232,16 @@ const Voice = (() => {
 
       LOG.info(`🎤 Escuché: "${best}" (conf: ${bestConf.toFixed(2)}, modo: ${capturedMode})`);
 
-      // ══ FILTRO VOZURBANA ══════════════════════════════════
-      // Toda instrucción DEBE comenzar con "vozurbana".
-      // Si no lo detectamos al inicio, ignoramos completamente.
+      // En modo dest/confirm no se requiere wake word — el usuario ya fue invitado a hablar
+      if (capturedMode === 'dest' || capturedMode === 'confirm') {
+        LOG.info(`✅ Modo ${capturedMode}: "${best}"`);
+        UI.setMicStatus(best, true);
+        _micRestarts = 0;
+        if (_onResult) _onResult(best, capturedMode);
+        return;
+      }
+
+      // ══ FILTRO VOZURBANA (solo en modo free/wake) ══════════
       if (!_hasWakeWord(best)) {
         LOG.debug(`⊘ Ignorado (sin vozurbana): "${best}"`);
         UI.setMicStatus('Esperando «vozurbana»...', false);

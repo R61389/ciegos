@@ -283,15 +283,61 @@ const AI = (() => {
   }
 
   // ═══════════════════════════════════════════════
+  //  MODELO ENTRENADO (Ollama local) + REGLA DE SEGURIDAD
+  // ═══════════════════════════════════════════════
+  const OLLAMA_URL   = 'http://localhost:11434/api/chat';
+  const OLLAMA_MODEL = () => localStorage.getItem('ollama_model') || 'vozurbana';
+  // La orden de detenerse nunca depende del modelo
+  const DETENER = /^(oye |a ver |eh |vozurbana )*(para|detente|stop|cancela|cancelar|basta)( la ruta| la navegaci[oó]n)?( por favor| porfa)?$/i;
+
+  async function _interpretar(frase) {
+    const f = frase.trim().toLowerCase();
+    if (DETENER.test(f)) return { intencion: 'detener' };
+    try {
+      const r = await fetch(OLLAMA_URL, {
+        method: 'POST', signal: AbortSignal.timeout(3000),
+        body: JSON.stringify({ model: OLLAMA_MODEL(), stream: false, format: 'json',
+          options: { temperature: 0 }, messages: [{ role: 'user', content: f }] }),
+      });
+      const j = JSON.parse((await r.json()).message.content);
+      if (j && j.intencion) { LOG.info(`[IA local] ${f} → ${JSON.stringify(j)}`); return j; }
+    } catch (e) {
+      LOG.debug('Modelo local no disponible, se usan las reglas:', e.message);
+    }
+    return null;
+  }
+
+  function _desdeIntencion(ia) {
+    switch (ia.intencion) {
+      case 'navegar':
+        return ia.destino ? { text: `¡Vamos! Te llevo a ${ia.destino}.`, commands: { nav: ia.destino } } : null;
+      case 'detener':        return Skills.stop.handle();
+      case 'repetir':        return Skills.repeat.handle();
+      case 'tiempo_restante':return Skills.timeLeft.handle();
+      case 'guardar_ruta':   return Skills.saveRoute.handle();
+      case 'mis_rutas':      return Skills.myRoutes.handle();
+      case 'emergencia':     return Skills.emergency.handle();
+      case 'saludo':         return Skills.greet.handle();
+      case 'gracias':        return Skills.thanks.handle();
+      case 'estado_baston':  return { text: 'El estado del bastón se muestra en el panel del sensor.', commands: {} };
+      default:               return null;
+    }
+  }
+
+  // ═══════════════════════════════════════════════
   //  API PÚBLICA
   // ═══════════════════════════════════════════════
   return {
 
+    /** Devuelve {intencion, destino?} o null si no hay modelo ni regla de seguridad aplicable */
+    interpretar: _interpretar,
+
     async ask(userMsg) {
       LOG.info(`🧠 Procesando: "${userMsg.slice(0, 60)}"`);
 
-      // Detectar intención con skills locales
-      const result = _detectIntent(userMsg);
+      // 1) Modelo entrenado; 2) si no responde, habilidades locales por reglas
+      const ia = await _interpretar(userMsg);
+      const result = (ia && _desdeIntencion(ia)) || _detectIntent(userMsg);
 
       const text = result?.text || 'Puedo llevarte a cualquier lugar. ¿A dónde quieres ir?';
       const commands = result?.commands || {};

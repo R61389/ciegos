@@ -1,0 +1,88 @@
+"""Genera el conjunto de datos de intenciones de VozUrbana (español de Bolivia)."""
+import json, random, unicodedata
+random.seed(7)
+
+LUGARES = ["Plaza 14 de Septiembre","Mercado Calatayud","La Cancha","Terminal de Buses","Aeropuerto Jorge Wilstermann",
+ "Hospital Viedma","UMSS","Universidad Católica","Plaza Colón","Prado","Cristo de la Concordia","Cala Cala","Recoleta",
+ "Quillacollo","Sacaba","Tiquipaya","Mercado 25 de Mayo","Hipermaxi de la América","IC Norte","Parque Lincoln",
+ "Instituto Boliviano de la Ceguera","Centro Manuela Gandarillas","Avenida América","Avenida Heroínas","Plaza Sucre",
+ "Catedral","Laguna Alalay","Coña Coña","Hospital Obrero","Caja Nacional de Salud","Alcaldía","Correo","Parque Vial",
+ "Mercado Fidel Aranibar","Estadio Félix Capriles","Hospital del Niño","Farmacia Chávez","Banco Unión","Cine Center",
+ "mi casa","el trabajo","la parada del micro","la iglesia San Francisco","el Paseo Aranjuez","Colcapirhua"]
+ART = ["", "el ", "la ", "al ", "a la "]
+
+T = {
+ "navegar": ["llévame a {d}","llevame a {d}","llévame al {d}","llévame para {d}","llévame para el {d}","quiero ir a {d}",
+  "necesito ir a {d}","necesito llegar a {d}","cómo llego a {d}","como llego a {d}","vamos a {d}","ir a {d}",
+  "ayúdame a llegar a {d}","ayudame a llegar a {d}","quisiera ir a {d}","guíame hasta {d}","guiame a {d}",
+  "dónde queda {d}","donde queda {d}","busca la ruta a {d}","quiero llegar a {d} por favor","a {d} por favor",
+  "me puedes llevar a {d}","tengo que ir a {d}","navegar a {d}","ruta a {d}","quiero ir para {d}"],
+ "detener": ["para","detente","ya llegué","ya llegue","llegué","cancela","cancelar","termina la navegación","basta",
+  "para la ruta","ya no quiero ir","detén la guía","stop","fin del recorrido","deja de guiarme","para por favor"],
+ "repetir": ["repite","repítelo","otra vez","no escuché","no escuche","no te entendí","qué dijiste","que dijiste",
+  "puedes repetir","repite la instrucción","dilo de nuevo","no oí bien","cómo era","perdón no escuché"],
+ "tiempo_restante": ["cuánto falta","cuanto falta","cuánto me falta para llegar","estoy cerca","cuántos metros faltan",
+  "cuánto tiempo falta","ya casi llego","a cuánto estoy","falta mucho","cuánto queda"],
+ "guardar_ruta": ["guarda esta ruta","guardar ruta","guarda este lugar","quiero guardar esta ruta","anota esta ubicación",
+  "recuerda este lugar","guarda la ruta por favor","salva esta ruta"],
+ "mis_rutas": ["mis rutas","qué rutas tengo","rutas guardadas","mis lugares guardados","cuáles son mis rutas",
+  "lee mis rutas","muéstrame mis rutas"],
+ "emergencia": ["auxilio","ayuda","socorro","me perdí","me perdi","estoy perdido","estoy perdida","me caí","me cai",
+  "peligro","emergencia","necesito ayuda urgente","no sé dónde estoy","me siento mal","llama a alguien"],
+ "saludo": ["hola","buenos días","buenas tardes","buenas noches","hola vozurbana","qué tal","oye hola"],
+ "gracias": ["gracias","muchas gracias","muy amable","te lo agradezco","gracias por todo"],
+ "estado_baston": ["cómo está el bastón","batería del bastón","el bastón está conectado","estado del bastón",
+  "cuánta batería tiene el bastón"],
+ "desconocido": ["qué hora es","cuéntame un chiste","cuánto es dos más dos","pon música","quién ganó el partido",
+  "cómo está el clima","llueve hoy","qué día es hoy","abre whatsapp","eh","mmm","no sé"],
+}
+PREF = ["", "", "", "oye ", "por favor ", "vozurbana ", "eh ", "a ver "]
+SUF = ["", "", "", " por favor", " porfa", " rápido"]
+
+def sin_tildes(s): return ''.join(c for c in unicodedata.normalize('NFKD', s) if not unicodedata.combining(c))
+def ruido(s):
+    r = random.random()
+    if r < 0.30: s = sin_tildes(s)          # el reconocedor a veces omite tildes
+    if random.random() < 0.6: s = s.lower()
+    if random.random() < 0.15: s = s.replace("llévame", "llevame").replace("cómo", "como")
+    return s
+
+def ejemplo(intent):
+    t = random.choice(T[intent]); dest = None
+    if "{d}" in t:
+        dest = random.choice(LUGARES)
+        d = dest if dest.startswith(("mi ","el ","la ")) else random.choice(ART) + dest
+        t = t.replace("{d}", d).replace("a el ", "al ").replace("a al ", "al ").replace("a a la ", "a la ").replace("para al ", "para el ")
+    frase = ruido((random.choice(PREF) + t + random.choice(SUF)).strip())
+    out = {"intencion": intent}
+    if dest:
+        out["destino"] = dest[0].upper() + dest[1:] if not dest.startswith("mi ") else dest
+    return {"entrada": frase, "salida": json.dumps(out, ensure_ascii=False)}
+
+pesos = {"navegar": 40, "detener": 9, "repetir": 8, "tiempo_restante": 6, "guardar_ruta": 4, "mis_rutas": 4,
+         "emergencia": 9, "saludo": 4, "gracias": 3, "estado_baston": 3, "desconocido": 10}
+def lote(n):
+    ints = random.choices(list(pesos), weights=pesos.values(), k=n)
+    return [ejemplo(i) for i in ints]
+
+SISTEMA = ("Eres el intérprete de comandos de VozUrbana, asistente de movilidad para personas con discapacidad visual "
+           "en Cochabamba. Devuelve solo un JSON con la clave \"intencion\" (navegar, detener, repetir, tiempo_restante, "
+           "guardar_ruta, mis_rutas, emergencia, saludo, gracias, estado_baston o desconocido) y, si es navegar, la clave \"destino\".")
+def a_chat(e):
+    return {"messages": [{"role": "system", "content": SISTEMA}, {"role": "user", "content": e["entrada"]},
+                         {"role": "assistant", "content": e["salida"]}]}
+
+train = lote(3000); test = lote(300)
+# casos difíciles detectados en las pruebas de la tesis (siempre en el conjunto de prueba)
+dificiles = [("llévame para el mercado","navegar","Mercado"),("cómo llego a la terminal","navegar","Terminal"),
+ ("ya llegué","detener",None),("no escuché","repetir",None),("me perdí","emergencia",None),
+ ("ayúdame a llegar al hospital","navegar","Hospital"),("oye vozurbana llévame a la cancha","navegar","La Cancha")]
+for f, i, d in dificiles:
+    o = {"intencion": i}; 
+    if d: o["destino"] = d
+    test.append({"entrada": f, "salida": json.dumps(o, ensure_ascii=False)})
+for nombre, datos in (("train.jsonl", train), ("test.jsonl", test)):
+    with open(nombre, "w", encoding="utf-8") as fh:
+        for e in datos: fh.write(json.dumps(a_chat(e), ensure_ascii=False) + "\n")
+open("sistema.txt", "w", encoding="utf-8").write(SISTEMA)
+print(len(train), len(test))

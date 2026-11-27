@@ -177,7 +177,7 @@ const App = (() => {
   // ─── Manejar resultado de voz ─────────────────
   // Nota: "text" ya llega SIN el prefijo "vozurbana" (filtrado en voice.js).
   // Un text vacío significa que el usuario solo dijo "vozurbana" sin comando.
-  function _onVoiceResult(text, mode) {
+  async function _onVoiceResult(text, mode) {
     if (Voice.speaking) return; // anti-bucle
 
     const t = text.toLowerCase().trim();
@@ -262,7 +262,10 @@ const App = (() => {
     // ── Modo destino (fuera de navegación) ──
     if (mode === 'dest' || mode === 'free') {
       UI.showUserBubble(`vozurbana ${t}`);
-      _searchAndNavigate(t);
+      const ia = await AI.interpretar(t);
+      if (ia && ia.intencion === 'navegar' && ia.destino) _searchAndNavigate(ia.destino);
+      else if (ia && ia.intencion !== 'navegar') _handleFreeChat(t);
+      else _searchAndNavigate(t);
       return;
     }
 
@@ -570,6 +573,8 @@ const App = (() => {
       if (inst) setTimeout(() => { Voice.speakNow(inst); UI.showAIBubble(inst); }, 900);
     }
     if (commands.nav) setTimeout(() => _searchAndNavigate(commands.nav), 1500);
+    if (commands.save) setTimeout(_doSaveCurrentRoute, 900);
+    if (commands.showRoutes) RoutesPanel.open();
 
     // Volver a escuchar — siempre en modo 'dest' (filtro vozurbana activo en voice.js)
     setTimeout(() => {
@@ -593,6 +598,8 @@ const App = (() => {
     if (aiText) { UI.showAIBubble(aiText); Voice.speak(aiText); }
     if (commands.stop && AppState.navOn)  setTimeout(_stopNav, 1800);
     if (commands.nav) setTimeout(() => _searchAndNavigate(commands.nav), 1500);
+    if (commands.save) setTimeout(_doSaveCurrentRoute, 900);
+    if (commands.showRoutes) RoutesPanel.open();
   }
 
   // ─── ElevenLabs Settings Modal ───────────────

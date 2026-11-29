@@ -56,9 +56,9 @@ const MapEngine = (() => {
     }).setView([lat, lng], 17);
 
     // Tiles oscuros JARVIS (CartoDB Dark Matter — gratis)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
-      maxZoom:    20,
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom:     19,
+      attribution: '&copy; OpenStreetMap',
     }).addTo(_map);
 
     // Marcador usuario

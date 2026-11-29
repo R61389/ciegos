@@ -90,7 +90,7 @@ const Navigation = (() => {
     const userLat = AppState.lat || BOLIVIA_LAT;
     const userLng = AppState.lng || BOLIVIA_LNG;
 
-    // Gemini normaliza el nombre primero
+    // Normalizar el nombre con el diccionario local
     const normalized = await AI.normalizePlaceName(rawQuery);
     if (normalized !== rawQuery) {
       LOG.info(`Normalizado: "${rawQuery}" → "${normalized}"`);
@@ -106,7 +106,7 @@ const Navigation = (() => {
 
     // ── 2. Nominatim con Bolivia ──
     LOG.info('Intentando Nominatim cerca del usuario...');
-    let result = await _nominatim(normalized.replace(/\s*Bolivia$/i, ''), true);
+    let result = (AppState.acc || 99999) <= 2000 ? await _nominatim(normalized.replace(/\s*Bolivia$/i, ''), true) : null;
     if (result) {
       LOG.info(`✓ Nominatim (cercano) encontró: ${result.name}`);
       return result;
@@ -225,12 +225,13 @@ const Navigation = (() => {
       const params = new URLSearchParams({
         q:              query,
         format:         'json',
-        limit:          '3',
+        limit:          '5',
         'accept-language': 'es',
         addressdetails: '1',
       });
       // Limitar la búsqueda a unos 30 km alrededor del usuario
-      if (cerca && AppState.lat && AppState.lng) {
+      // Solo si la ubicación es confiable (en computadora suele ser de varios kilómetros)
+      if (cerca && AppState.lat && AppState.lng && (AppState.acc || 99999) <= 2000) {
         const d = 0.3;
         params.set('viewbox', `${AppState.lng - d},${AppState.lat + d},${AppState.lng + d},${AppState.lat - d}`);
         params.set('bounded', '1');
@@ -251,7 +252,15 @@ const Navigation = (() => {
       const data = await res.json();
       if (!data?.length) return null;
 
-      const p = data[0];
+      // Elegir el resultado cuyo nombre contenga la palabra distintiva de la búsqueda
+      // (evita aceptar, por ejemplo, un banco cuando se pidió un mercado)
+      const sinTilde = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const GENERICAS = ['cochabamba', 'bolivia', 'plaza', 'mercado', 'calle', 'avenida', 'hospital', 'parque'];
+      const clave = sinTilde(query).split(/\s+/).filter(w => w.length > 3 && !GENERICAS.includes(w));
+      const p = clave.length
+        ? data.find(d => clave.some(w => sinTilde((d.name || d.display_name.split(',')[0])).includes(w)))
+        : data[0];
+      if (!p) { LOG.info(`Nominatim: ningún resultado contiene «${clave.join(' ')}»`); return null; }
       return {
         name:     p.display_name.split(',').slice(0, 2).join(', ').trim(),
         fullName: p.display_name,

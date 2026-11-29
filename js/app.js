@@ -108,6 +108,9 @@ const App = (() => {
         const l = document.getElementById('lgps');
         if (l) l.textContent = `GPS ±${acc}m ✓`;
         LOG.info(`GPS listo: ${lat.toFixed(4)}, ${lng.toFixed(4)} ±${acc}m`);
+        if (acc > 1000) {
+          Voice.speak('Atención: tu ubicación es imprecisa, con un margen de ' + Math.round(acc / 1000) + ' kilómetros. Las rutas pueden ser incorrectas. Usa el celular con el GPS activado.');
+        }
         Voice.speak('Hola. Ya tengo tu ubicación. Toca la pantalla para comenzar. Recuerda siempre decir vozurbana antes de cada instrucción.');
       },
       (err) => {
@@ -169,7 +172,7 @@ const App = (() => {
         ? 'Hola. Soy VozUrbana. Di vozurbana seguido de tu instrucción. Por ejemplo: vozurbana llévame al mercado.'
         : 'Hola. Estoy en modo sin conexión. Di vozurbana seguido de a dónde quieres ir.';
       UI.showAIBubble(msg);
-      UI.setMid(AI.isOnline ? 'IA: Gemini ✓' : 'Modo offline');
+      UI.setMid('IA local ✓');
       UI.setWakeActive(false);
       Voice.speak(msg, () => Voice.listen('dest', _onVoiceResult));
     }, 400);
@@ -502,7 +505,7 @@ const App = (() => {
     Voice.speak(m, () => Voice.listen('dest', _onVoiceResult));
   }
 
-  // ─── Chat libre con Gemini ────────────────────
+  // ─── Chat libre con el asistente ──────────────
   async function _handleFreeChat(text) {
     const t = text.toLowerCase();
 
@@ -562,7 +565,7 @@ const App = (() => {
       return;
     }
 
-    // Gemini
+    // Asistente (modelo local con respaldo de reglas)
     UI.showTyping(true);
     const { text: aiText, commands } = await AI.ask(text);
     UI.showTyping(false);

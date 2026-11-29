@@ -118,8 +118,8 @@ const Voice = (() => {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang   = 'es';
-    u.rate   = 1.0;
-    u.pitch  = 1.1;
+    u.rate   = 0.95;
+    u.pitch  = 1.0;
     u.volume = 1.0;
     if (_synthVoice) u.voice = _synthVoice;
 

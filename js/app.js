@@ -109,13 +109,13 @@ const App = (() => {
         if (l) l.textContent = `GPS ±${acc}m ✓`;
         LOG.info(`GPS listo: ${lat.toFixed(4)}, ${lng.toFixed(4)} ±${acc}m`);
         if (acc > 1000) {
-          Voice.speak('Atención: tu ubicación es imprecisa, con un margen de ' + Math.round(acc / 1000) + ' kilómetros. Las rutas pueden ser incorrectas. Usa el celular con el GPS activado.');
+          Voice.speak('Un detalle: tu ubicación no es muy precisa, tiene un margen de unos ' + Math.round(acc / 1000) + ' kilómetros, así que las rutas pueden fallar. Con el celular y el GPS activado te guío mucho mejor.');
         }
-        Voice.speak('Hola. Ya tengo tu ubicación. Toca la pantalla para comenzar. Recuerda siempre decir vozurbana antes de cada instrucción.');
+        Voice.speak(variar('¡Hola! Ya sé dónde estás. Toca la pantalla cuando quieras y empezamos.', '¡Hola, qué gusto! Ya tengo tu ubicación. Toca la pantalla y salimos.'));
       },
       (err) => {
         UI.setIdleSt('Activa el GPS en el navegador');
-        Voice.speak('Necesito acceso a tu ubicación GPS. Por favor permite el acceso en el navegador.');
+        Voice.speak('Para guiarte necesito saber dónde estás. Por favor, permite el acceso a la ubicación en el navegador.');
       }
     );
 
@@ -161,7 +161,7 @@ const App = (() => {
     UI.spawnRipple(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2);
 
     if (!AppState.gpsOk) {
-      Voice.speakNow('Todavía estoy buscando tu ubicación. Dame un momento más.');
+      Voice.speakNow('Un momentito, todavía estoy ubicándote.');
       return;
     }
 
@@ -248,7 +248,7 @@ const App = (() => {
       UI.showUserBubble(`vozurbana ${t}`);
       const ia = await AI.interpretar(t);
       if (ia?.intencion === 'detener') {
-        const m = 'Entendido, paramos.';
+        const m = variar('De acuerdo, nos detenemos aquí.', 'Listo, paramos. Aquí sigo si me necesitas.');
         UI.showAIBubble(m);
         Voice.speakNow(m, _stopNav);
         return;
@@ -282,8 +282,8 @@ const App = (() => {
     let m;
     if (AppState.savingRoute)    m = 'Di vozurbana sí para guardar, o vozurbana no para omitir.';
     else if (AppState.confirming) m = 'Di vozurbana sí para confirmar, o vozurbana no para otro lugar.';
-    else if (AppState.navOn)      m = 'Dime, ¿en qué te ayudo?';
-    else                          m = 'Dime, ¿a dónde quieres ir?';
+    else if (AppState.navOn)      m = variar('Aquí estoy, dime.', 'Te escucho, ¿qué necesitas?');
+    else                          m = variar('Te escucho. ¿A dónde vamos?', 'Aquí estoy. ¿A dónde quieres ir?');
 
     UI.showAIBubble(m);
     Voice.speakNow(m, () => Voice.listen(mode || Voice.mode, _onVoiceResult));
@@ -302,7 +302,7 @@ const App = (() => {
     AppState.confirming  = false;
     AppState.savingRoute = false;
 
-    const m = 'De acuerdo, me quedo en silencio. Di vozurbana cuando me necesites.';
+    const m = 'De acuerdo, me quedo en silencio. Cuando me necesites, solo di vozurbana.';
     UI.showAIBubble(m);
     UI.setMid('En espera — di «vozurbana»');
     UI.setWakeActive(false);
@@ -321,7 +321,7 @@ const App = (() => {
     UI.showTyping(false);
 
     if (!place) {
-      const m = `No encontré "${query}". Intenta con el nombre completo, por ejemplo: Mercado Rodríguez La Paz.`;
+      const m = `Uy, no encontré ${query}. ¿Me lo dices con otro nombre o con una referencia cercana?`;
       UI.showAIBubble(m);
       Voice.speak(m, () => Voice.listen('dest', _onVoiceResult));
       return;
@@ -338,7 +338,7 @@ const App = (() => {
     Voice.setMode('confirm');
     const short = name.split(',')[0].trim();
     UI.showConfirm(name);
-    const m = `Encontré ${short}. ¿Quieres ir ahí? Di sí o no.`;
+    const m = variar(`Encontré ${short}. ¿Es ahí a donde quieres ir?`, `Tengo ${short}. ¿Vamos para allá? Dime sí o no.`);
     UI.showAIBubble(m);
     // Hablar y luego activar escucha en modo confirm
     Voice.speak(m, () => {
@@ -357,7 +357,7 @@ const App = (() => {
     } else {
       UI.showUserBubble('No');
       AppState.pending = null;
-      const m = '¿A qué otro lugar quieres ir?';
+      const m = variar('Está bien. ¿A qué lugar quieres ir entonces?', 'Ningún problema. Dime otro lugar.');
       UI.showAIBubble(m);
       Voice.speak(m, () => Voice.listen('dest', _onVoiceResult));
     }
@@ -403,22 +403,22 @@ const App = (() => {
   // ─── Acompañamiento durante la navegación ─────
   let _ultimaVoz = 0;
   let _acompanamiento = null;
-  const AVISO_IMPREVISTOS = ' No tengo información en tiempo real de marchas o bloqueos: si escuchas algo inusual, detente en un lugar seguro y pide ayuda.';
+  const AVISO_IMPREVISTOS = ' Eso sí, no tengo noticias en tiempo real de marchas o bloqueos; si escuchas algo raro, detente en un lugar seguro y avísame.';
 
   function _cambiarRuta() {
     if (!AppState.navOn) {
-      const m = 'Primero dime a dónde quieres ir y luego podré buscarte otro camino.';
+      const m = 'Primero dime a dónde quieres ir y después buscamos otro camino.';
       UI.showAIBubble(m); Voice.speakNow(m); return;
     }
     if (!MapEngine.nextRoute()) {
-      const m = 'No encontré otra ruta para llegar a este destino. Seguimos por la misma.';
+      const m = 'Busqué, pero no hay otro camino para llegar allí. Seguimos por esta ruta, que es la mejor.';
       UI.showAIBubble(m); Voice.speakNow(m);
     }
   }
 
   function _informarCierres(siempre) {
     Entorno.cierres(MapEngine.currentRoutePoints()).then(m => {
-      const hay = m.startsWith('Atención');
+      const hay = m.startsWith('Ojo');
       if (!siempre && !hay) return;
       const texto = siempre ? m + AVISO_IMPREVISTOS : m;
       UI.showAIBubble(texto); Voice.speak(texto); _ultimaVoz = Date.now();
@@ -431,7 +431,7 @@ const App = (() => {
     _acompanamiento = setInterval(() => {
       if (!AppState.navOn || Voice.speaking || Date.now() - _ultimaVoz < 100000) return;
       const rem = (AppState.steps || []).slice(AppState.stepIdx || 0).reduce((s, x) => s + (x.distance || 0), 0);
-      const m = `Vas bien. Te faltan ${Utils.fmtDistSp(rem)} para llegar a ${AppState.destName}, unos ${Utils.fmtTimeSp(AppState.remSec || 0)}.`;
+      const m = variar(`Vas muy bien. Nos quedan ${Utils.fmtDistSp(rem)} para llegar a ${AppState.destName}, unos ${Utils.fmtTimeSp(AppState.remSec || 0)}.`, `Seguimos juntos. Ya falta menos: ${Utils.fmtDistSp(rem)}, más o menos ${Utils.fmtTimeSp(AppState.remSec || 0)}.`, `Todo en orden. Faltan ${Utils.fmtDistSp(rem)} y yo sigo atento al camino.`);
       UI.showAIBubble(m); Voice.speak(m); _ultimaVoz = Date.now();
     }, 20000);
   }
@@ -454,7 +454,7 @@ const App = (() => {
         );
 
         const pre = rt.index > 0
-          ? `Te llevo por otra ruta, la opción ${rt.index + 1} de ${rt.total}. `
+          ? `Claro, vamos por otro camino: esta es la opción ${rt.index + 1} de ${rt.total}. `
           : (rt.total > 1 ? '' : '');
         UI.updateNavStep(inst, AppState.steps[0],
           AppState.steps.reduce((s, x) => s + (x.distance || 0), 0));
@@ -476,7 +476,7 @@ const App = (() => {
         UI.setWakeActive(false);
       },
       onError: () => {
-        const m = 'No pude calcular la ruta. ¿Quieres intentar con otro destino?';
+        const m = 'No logré armar la ruta, perdona. ¿Probamos con otro destino o con una referencia cercana?';
         UI.showAIBubble(m);
         Voice.speakNow(m, () => _stopNav());
       }
@@ -495,7 +495,7 @@ const App = (() => {
   }
 
   function _onNavArrived() {
-    const m = `¡Llegaste a ${AppState.destName}! Espero haberte acompañado bien.`;
+    const m = variar(`¡Llegamos a ${AppState.destName}! Lo hiciste muy bien. Fue un gusto acompañarte.`, `¡Listo, ya estás en ${AppState.destName}! Excelente recorrido.`);
     UI.showAIBubble(m);
     // Tras celebrar, preguntar si desea guardar la ruta
     Voice.speakNow(m, () => setTimeout(_askSaveRoute, 1200));
@@ -504,7 +504,7 @@ const App = (() => {
   // ─── Preguntar si guardar ruta ────────────────
   function _askSaveRoute() {
     const short = AppState.destName.split(',')[0].trim();
-    const m = `¿Quieres guardar "${short}" en tus rutas favoritas? Di sí o no.`;
+    const m = `¿Quieres que guarde ${short} en tus lugares favoritos para la próxima vez?`;
     AppState.savingRoute = true;
     Voice.setMode('confirm');
     UI.showAIBubble(m);
@@ -520,7 +520,7 @@ const App = (() => {
       AppState.lastRouteDist,
       AppState.lastRouteSec
     );
-    const m = `¡Listo! Guardé "${short}" en tus rutas. Puedes volver aquí cuando quieras.`;
+    const m = `¡Hecho! Guardé ${short}. La próxima vez solo pídemelo y te traigo.`;
     UI.showAIBubble(m);
     Voice.speak(m, _stopNav);
     LOG.info(`[App] Ruta guardada: ${AppState.destName}`);
@@ -544,7 +544,7 @@ const App = (() => {
     AppState.stepIdx = 0;
     AppState.elapsed = 0;
 
-    const m = 'Viaje terminado. ¿Quieres ir a otro lugar?';
+    const m = variar('Terminamos el recorrido. ¿Vamos a algún otro lugar?', 'Listo por ahora. Si quieres ir a otro sitio, aquí estoy.');
     UI.showAIBubble(m);
     Voice.speak(m, () => Voice.listen('dest', _onVoiceResult));
   }
@@ -759,7 +759,7 @@ const App = (() => {
       AppState.lastRouteDist = route.distMeters;
       AppState.lastRouteSec  = route.timeSec;
       const short = route.name.split(',')[0].trim();
-      const m = `¡Vamos a ${short}! Calculando la ruta.`;
+      const m = `¡Vamos a ${short}! Dame un segundo que preparo el camino.`;
       UI.showAIBubble(m);
       Voice.speakNow(m, () => _checkAndLaunch(AppState.pending));
     },

@@ -32,27 +32,27 @@ const AI = (() => {
       handle(m, match) {
         const dest = match?.[1]?.trim();
         if (!dest) return null;
-        return { text: `¡Vamos! Te llevo a ${dest}.`, commands: { nav: dest } };
+        return { text: variar(`¡Claro! Busco ${dest}.`, `Muy bien, vamos a ${dest}. Déjame buscarlo.`), commands: { nav: dest } };
       }
     },
 
     // ── Skill: Parar navegación ────────────────
     stop: {
       patterns: [
-        /\b(para|stop|termina|terminemos|llegué|llegue|ya llegué|listo|fin|cancelar|cancela|detente)\b/i,
+        /\b(para|stop|termina|terminemos|llegué|llegue|ya llegué|listo|fin|cancelar|cancela|detente)(?![a-záéíóúñ])/i,
       ],
       handle() {
-        return { text: 'Entendido, paramos aquí.', commands: { stop: true } };
+        return { text: variar('De acuerdo, nos detenemos aquí.', 'Listo, paramos. Aquí sigo si me necesitas.'), commands: { stop: true } };
       }
     },
 
     // ── Skill: Repetir instrucción ─────────────
     repeat: {
       patterns: [
-        /\b(repite|repita|otra vez|no escuché|no escuche|no oí|no oi|qué debo|que debo|cómo|como)\b/i,
+        /\b(repite|repita|otra vez|no escuché|no escuche|no oí|no oi|qué debo|que debo)(?![a-záéíóúñ])/i,
       ],
       handle() {
-        return { text: 'Claro, te repito.', commands: { repeat: true } };
+        return { text: variar('Claro, te lo repito.', 'Sin problema, otra vez.'), commands: { repeat: true } };
       }
     },
 
@@ -68,7 +68,7 @@ const AI = (() => {
           .reduce((s, x) => s + (x.distance || 0), 0) || 0);
         const time = Utils.fmtTimeSp(AppState.remSec || 0);
         return {
-          text: `Te faltan ${time} y ${dist} para llegar a ${AppState.destName}.`,
+          text: variar(`Ya falta menos: unos ${time}, ${dist} para llegar a ${AppState.destName}.`, `Te quedan ${dist}, más o menos ${time}. Vas muy bien.`),
           commands: {}
         };
       }
@@ -95,7 +95,7 @@ const AI = (() => {
         /\b(gracias|muchas gracias|muy amable|te lo agradezco|excelente)\b/i,
       ],
       handle() {
-        return { text: '¡Con mucho gusto! Siempre aquí para acompañarte.', commands: {} };
+        return { text: variar('¡De nada! Para eso estoy.', 'Con mucho gusto. Me alegra acompañarte.', 'No hay de qué, seguimos juntos.'), commands: {} };
       }
     },
 
@@ -105,18 +105,18 @@ const AI = (() => {
         /\b(cómo estás|como estás|qué tal|que tal|cómo te va|como te va|estás bien|estas bien)\b/i,
       ],
       handle() {
-        return { text: '¡Muy bien! Lista para acompañarte a donde necesites ir.', commands: {} };
+        return { text: variar('¡Muy bien, gracias por preguntar! ¿Y tú cómo vas?', 'Todo bien por aquí, lista para acompañarte.'), commands: {} };
       }
     },
 
     // ── Skill: Emergencia ─────────────────────
     emergency: {
       patterns: [
-        /\b(auxilio|emergencia|socorro|peligro|ayuda|accidente|caí|cai|me perdí|me perdi)\b/i,
+        /\b(auxilio|emergencia|socorro|peligro|ayuda|accidente|me caí|me cai|me perdí|me perdi|estoy perdid[oa])(?![a-záéíóúñ])/i,
       ],
       handle() {
         return {
-          text: 'Estoy contigo. Quédate tranquilo. Si necesitas parar la ruta di "para". ¿Necesitas ayuda para llamar a alguien?',
+          text: 'Tranquilo, estoy contigo. Respira hondo y quédate quieto en un lugar seguro, junto a una pared si puedes. Si hay alguien cerca, pide ayuda en voz alta. Cuando estés listo, dime a dónde quieres ir y te guío.',
           commands: {}
         };
       }
@@ -129,7 +129,7 @@ const AI = (() => {
         /\b(esta ubicación|esta ubicacion|este lugar)\b/i,
       ],
       handle() {
-        return { text: 'Entendido, voy a guardar esta ubicación.', commands: { save: true } };
+        return { text: 'Muy bien, guardo este lugar para la próxima.', commands: { save: true } };
       }
     },
 
@@ -263,23 +263,27 @@ const AI = (() => {
   // ═══════════════════════════════════════════════
   function _fallbackStep(st, isFirst, td, tt) {
     if (st.type === 'DestinationReached')
-      return `¡Llegaste a ${AppState.destName}! Has completado tu recorrido.`;
+      return variar(`¡Llegamos! Estás en ${AppState.destName}. Lo hiciste muy bien.`,
+                    `¡Listo, ya estás en ${AppState.destName}! Buen trabajo.`);
 
     const m   = (st.modifier || '').toLowerCase();
     const c   = st.road ? ` por ${st.road}` : '';
     const d   = st.distance ? ` en ${Math.round(st.distance)} metros` : '';
 
-    if (isFirst) return `¡Vamos a ${AppState.destName}! Son ${td}, aproximadamente ${tt}. Comienza a caminar${c}.`;
+    if (isFirst) return variar(
+      `Perfecto, vamos juntos a ${AppState.destName}. Son ${td}, más o menos ${tt} caminando. Empieza${c}; yo te aviso de cada giro.`,
+      `¡Vamos a ${AppState.destName}! Tenemos ${td} por delante, unos ${tt}. Arranca${c} con calma; aquí estoy contigo.`);
 
-    if (m.includes('sharp left'))  return `Giro brusco a la izquierda${c}${d}.`;
-    if (m.includes('sharp right')) return `Giro brusco a la derecha${c}${d}.`;
-    if (m.includes('slight left')) return `Mantente ligeramente a la izquierda${c}${d}.`;
-    if (m.includes('slight right'))return `Mantente ligeramente a la derecha${c}${d}.`;
-    if (m.includes('left'))        return `Gira a la izquierda${c}${d}.`;
-    if (m.includes('right'))       return `Gira a la derecha${c}${d}.`;
-    if (m.includes('uturn'))       return `Da la vuelta completa${c}${d}.`;
-    if (m.includes('straight'))    return `Continúa recto${c}${d}.`;
-    return `Sigue adelante${c}${d}.`;
+    const ahora = variar('Ahora, ', 'Bien, ', 'Atento: ', '');
+    if (m.includes('sharp left'))  return `${ahora}gira bien a la izquierda${c}${d}.`;
+    if (m.includes('sharp right')) return `${ahora}gira bien a la derecha${c}${d}.`;
+    if (m.includes('slight left')) return `${ahora}ve un poco hacia la izquierda${c}${d}.`;
+    if (m.includes('slight right'))return `${ahora}ve un poco hacia la derecha${c}${d}.`;
+    if (m.includes('left'))        return `${ahora}gira a la izquierda${c}${d}.`;
+    if (m.includes('right'))       return `${ahora}gira a la derecha${c}${d}.`;
+    if (m.includes('uturn'))       return `Tenemos que dar la vuelta${c}${d}. Tranquilo, con cuidado.`;
+    if (m.includes('straight'))    return variar(`Sigue derecho${c}${d}.`, `Continúa recto${c}${d}, vas bien.`);
+    return variar(`Sigue adelante${c}${d}.`, `Seguimos${c}${d}.`);
   }
 
   // ═══════════════════════════════════════════════
@@ -321,7 +325,7 @@ const AI = (() => {
   function _desdeIntencion(ia) {
     switch (ia.intencion) {
       case 'navegar':
-        return ia.destino ? { text: `¡Vamos! Te llevo a ${ia.destino}.`, commands: { nav: ia.destino } } : null;
+        return ia.destino ? { text: variar(`¡Claro! Busco ${ia.destino}.`, `Muy bien, vamos a ${ia.destino}.`), commands: { nav: ia.destino } } : null;
       case 'detener':        return Skills.stop.handle();
       case 'repetir':        return Skills.repeat.handle();
       case 'tiempo_restante':return Skills.timeLeft.handle();
@@ -361,7 +365,8 @@ const AI = (() => {
       const ia = await _interpretar(userMsg);
       const result = (ia && _desdeIntencion(ia)) || _detectIntent(userMsg);
 
-      const text = result?.text || 'Puedo llevarte a cualquier lugar. ¿A dónde quieres ir?';
+      // texto vacío = la acción responde por su cuenta (clima, cambio de ruta, cierres)
+      const text = result ? result.text : variar('Perdona, no te entendí bien. ¿Me lo repites? Por ejemplo: llévame al mercado.', 'Disculpa, no capté eso. ¿Me lo dices de otra forma?');
       const commands = result?.commands || {};
 
       // Guardar historial

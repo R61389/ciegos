@@ -17,25 +17,28 @@ const Entorno = (() => {
   /** Devuelve un texto hablado con el clima actual y el de las próximas horas */
   async function clima(lat, lng) {
     try {
-      const url = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
-        latitude: lat, longitude: lng, timezone: 'auto', forecast_hours: '3',
-        current: 'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m',
-        hourly: 'precipitation_probability',
-      });
-      const d = await (await fetch(url, { signal: AbortSignal.timeout(8000) })).json();
+      const base = { latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: 'auto',
+        current: 'temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m' };
+      // si la consulta completa falla (el servicio a veces responde 500), se reintenta sin pronóstico
+      let r = await fetch('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({ ...base,
+        hourly: 'precipitation_probability', forecast_days: '1' }), { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) r = await fetch('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams(base), { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
       const c = d.current;
-      const prob = Math.max(...(d.hourly?.precipitation_probability || [0]));
-      let t = `Ahora hay ${Math.round(c.temperature_2m)} grados, con ${CODIGOS[c.weather_code] || 'tiempo variable'}`;
+      const h = new Date().getHours();
+      const prob = Math.max(0, ...((d.hourly?.precipitation_probability || []).slice(h, h + 3)));
+      let t = variar('Te cuento: ', 'Mira, ', '') + `afuera hay ${Math.round(c.temperature_2m)} grados y está ${CODIGOS[c.weather_code] || 'variable'}`;
       if (Math.abs(c.apparent_temperature - c.temperature_2m) >= 3) t += `; la sensación es de ${Math.round(c.apparent_temperature)} grados`;
-      t += `. El viento sopla a ${Math.round(c.wind_speed_10m)} kilómetros por hora.`;
-      t += ` La probabilidad de lluvia en las próximas horas es del ${prob} por ciento.`;
-      if (c.precipitation > 0 || prob >= 60) t += ' Te recomiendo llevar paraguas y caminar con cuidado: las aceras pueden estar resbalosas.';
+      t += c.wind_speed_10m >= 25 ? '. Hay bastante viento, ten cuidado.' : '.';
+      t += prob >= 30 ? ` Hay un ${prob} por ciento de probabilidad de lluvia en las próximas horas.` : ' No se espera lluvia en las próximas horas.';
+      if (c.precipitation > 0 || prob >= 60) t += ' Lleva paraguas y pisa con cuidado, que las aceras pueden estar resbalosas.';
       else if (c.temperature_2m >= 27) t += ' Hace calor: lleva agua y busca la sombra.';
       else if (c.temperature_2m <= 8) t += ' Hace frío: abrígate. Si usas guantes, la vibración del bastón puede sentirse menos.';
       return t;
     } catch (e) {
       LOG.warn('Clima no disponible:', e.message);
-      return 'No pude consultar el clima en este momento. Revisa tu conexión a internet.';
+      return 'Perdona, ahora no logro consultar el clima. Probemos en un ratito.';
     }
   }
 
@@ -61,12 +64,12 @@ const Entorno = (() => {
         const obras  = els.filter(e => e.tags?.highway === 'construction' || e.tags?.construction).length;
         const cerr   = els.filter(e => /^(no|private)$/.test(e.tags?.access || '')).length;
         const barr   = els.filter(e => e.tags?.barrier).length;
-        if (!obras && !cerr && !barr) return 'En el mapa no figuran obras ni calles cerradas en tu ruta.';
+        if (!obras && !cerr && !barr) return variar('Buenas noticias: en el mapa no figuran obras ni calles cerradas en tu camino.', 'Revisé tu ruta y no aparecen obras ni cierres. Vamos tranquilos.');
         const p = [];
         if (obras) p.push(`${obras} tramo${obras > 1 ? 's' : ''} en obras`);
         if (cerr)  p.push(`${cerr} calle${cerr > 1 ? 's' : ''} con acceso restringido`);
         if (barr)  p.push(`${barr} barrera${barr > 1 ? 's' : ''} o tranquera${barr > 1 ? 's' : ''}`);
-        return `Atención: en tu ruta figuran ${p.join(', ')}. Si quieres evitarlos, di vozurbana cambia de ruta.`;
+        return `Ojo: en tu camino figuran ${p.join(', ')}. Si prefieres evitarlos, dime cambia de ruta y buscamos otro.`;
       } catch (_) { /* probar el siguiente servidor */ }
     }
     return 'No pude revisar los cierres en este momento.';

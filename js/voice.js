@@ -91,8 +91,11 @@ const Voice = (() => {
       _speaking = false;
       UI.stopWave();
       setTimeout(() => {
+        const antes = _recognition;
         if (cb) cb();
-        _resumeMic();
+        // Si la respuesta ya abrió el micrófono (p. ej., esperar «sí» o «no»), no se reinicia:
+        // un segundo encendido cortaba al primero y se perdía la respuesta del usuario
+        if (_recognition === antes) _resumeMic();
       }, SILENCE_AFTER_SPEAK);
     };
 
@@ -127,8 +130,11 @@ const Voice = (() => {
       _speaking = false;
       UI.stopWave();
       setTimeout(() => {
+        const antes = _recognition;
         if (cb) cb();
-        _resumeMic();
+        // Si la respuesta ya abrió el micrófono (p. ej., esperar «sí» o «no»), no se reinicia:
+        // un segundo encendido cortaba al primero y se perdía la respuesta del usuario
+        if (_recognition === antes) _resumeMic();
       }, SILENCE_AFTER_SPEAK);
     };
 
@@ -137,8 +143,11 @@ const Voice = (() => {
       _speaking = false;
       UI.stopWave();
       setTimeout(() => {
+        const antes = _recognition;
         if (cb) cb();
-        _resumeMic();
+        // Si la respuesta ya abrió el micrófono (p. ej., esperar «sí» o «no»), no se reinicia:
+        // un segundo encendido cortaba al primero y se perdía la respuesta del usuario
+        if (_recognition === antes) _resumeMic();
       }, SILENCE_AFTER_SPEAK);
     };
 

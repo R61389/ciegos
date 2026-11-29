@@ -285,7 +285,9 @@ const AI = (() => {
   // ═══════════════════════════════════════════════
   //  MODELO ENTRENADO (Ollama local) + REGLA DE SEGURIDAD
   // ═══════════════════════════════════════════════
-  const OLLAMA_URL   = 'http://localhost:11434/api/chat';
+  // Ollama corre en la misma computadora que sirve la app (también al abrirla desde el celular)
+  const OLLAMA_URL   = localStorage.getItem('ollama_url') ||
+    `http://${location.hostname || 'localhost'}:11434/api/chat`;
   const OLLAMA_MODEL = () => localStorage.getItem('ollama_model') || 'vozurbana';
   // La orden de detenerse nunca depende del modelo
   const DETENER = /^(oye |a ver |eh |vozurbana )*(para|detente|stop|cancela|cancelar|basta)( la ruta| la navegaci[oó]n)?( por favor| porfa)?$/i;

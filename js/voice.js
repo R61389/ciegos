@@ -234,10 +234,11 @@ const Voice = (() => {
 
       // En modo dest/confirm no se requiere wake word — el usuario ya fue invitado a hablar
       if (capturedMode === 'dest' || capturedMode === 'confirm') {
-        LOG.info(`✅ Modo ${capturedMode}: "${best}"`);
-        UI.setMicStatus(best, true);
+        const limpio = _hasWakeWord(best) ? _stripWakeWord(best) : best;
+        LOG.info(`✅ Modo ${capturedMode}: "${limpio}"`);
+        UI.setMicStatus(limpio, true);
         _micRestarts = 0;
-        if (_onResult) _onResult(best, capturedMode);
+        if (_onResult) _onResult(limpio, capturedMode);
         return;
       }
 

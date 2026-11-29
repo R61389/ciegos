@@ -105,8 +105,13 @@ const Navigation = (() => {
     }
 
     // ── 2. Nominatim con Bolivia ──
-    LOG.info('Intentando Nominatim...');
-    let result = await _nominatim(normalized + ' Bolivia');
+    LOG.info('Intentando Nominatim cerca del usuario...');
+    let result = await _nominatim(normalized.replace(/\s*Bolivia$/i, ''), true);
+    if (result) {
+      LOG.info(`✓ Nominatim (cercano) encontró: ${result.name}`);
+      return result;
+    }
+    result = await _nominatim(normalized + ' Bolivia');
     if (result) {
       LOG.info(`✓ Nominatim encontró: ${result.name}`);
       return result;
@@ -215,7 +220,7 @@ const Navigation = (() => {
   }
 
   // ─── Nominatim — respaldo ──────────────────────
-  async function _nominatim(query) {
+  async function _nominatim(query, cerca = false) {
     try {
       const params = new URLSearchParams({
         q:              query,
@@ -224,6 +229,12 @@ const Navigation = (() => {
         'accept-language': 'es',
         addressdetails: '1',
       });
+      // Limitar la búsqueda a unos 30 km alrededor del usuario
+      if (cerca && AppState.lat && AppState.lng) {
+        const d = 0.3;
+        params.set('viewbox', `${AppState.lng - d},${AppState.lat + d},${AppState.lng + d},${AppState.lat - d}`);
+        params.set('bounded', '1');
+      }
 
       const res = await fetch(
         `https://nominatim.openstreetmap.org/search?${params}`,

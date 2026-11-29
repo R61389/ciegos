@@ -74,6 +74,7 @@ const App = (() => {
 
   // ─── Inicializar app ─────────────────────────
   function init() {
+    AI.precalentar();
     if (_initialized) return;
     _initialized = true;
 
@@ -586,21 +587,14 @@ const App = (() => {
   async function _sendTextMessage() {
     const inp = document.getElementById('msginp');
     if (!inp) return;
-    const txt = inp.value.trim();
+    const txt = inp.value.trim().replace(/^(voz ?urbana|vozurbana)[,\s]*/i, '');
     if (!txt) return;
     inp.value = ''; inp.style.height = '40px';
-
-    UI.showUserBubble(txt);
-    UI.showTyping(true);
-    const { text: aiText, commands } = await AI.ask(txt);
-    UI.showTyping(false);
-
-    if (aiText) { UI.showAIBubble(aiText); Voice.speak(aiText); }
-    if (commands.stop && AppState.navOn)  setTimeout(_stopNav, 1800);
-    if (commands.nav) setTimeout(() => _searchAndNavigate(commands.nav), 1500);
-    if (commands.save) setTimeout(_doSaveCurrentRoute, 900);
-    if (commands.showRoutes) RoutesPanel.open();
+    // Mismo flujo que la voz: respeta la confirmación, el modo destino y la navegación
+    const modo = AppState.confirming ? 'confirm' : (AppState.navOn ? 'free' : 'dest');
+    _onVoiceResult(txt, modo);
   }
+
 
   // ─── ElevenLabs Settings Modal ───────────────
   function _initELSettings() {

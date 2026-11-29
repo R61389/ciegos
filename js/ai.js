@@ -290,13 +290,15 @@ const AI = (() => {
   // La orden de detenerse nunca depende del modelo
   const DETENER = /^(oye |a ver |eh |vozurbana )*(para|detente|stop|cancela|cancelar|basta)( la ruta| la navegaci[oó]n)?( por favor| porfa)?$/i;
 
+  const WAKE = /^(oye |a ver )?(voz ?urbana|bos ?urbana|vos ?urbana|boz ?urbana)[,\s]*/i;
+
   async function _interpretar(frase) {
-    const f = frase.trim().toLowerCase();
+    const f = frase.trim().toLowerCase().replace(WAKE, '');
     if (DETENER.test(f)) return { intencion: 'detener' };
     try {
       const r = await fetch(OLLAMA_URL, {
-        method: 'POST', signal: AbortSignal.timeout(3000),
-        body: JSON.stringify({ model: OLLAMA_MODEL(), stream: false, format: 'json',
+        method: 'POST', signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ model: OLLAMA_MODEL(), stream: false, format: 'json', keep_alive: '30m',
           options: { temperature: 0 }, messages: [{ role: 'user', content: f }] }),
       });
       const j = JSON.parse((await r.json()).message.content);
@@ -331,6 +333,14 @@ const AI = (() => {
 
     /** Devuelve {intencion, destino?} o null si no hay modelo ni regla de seguridad aplicable */
     interpretar: _interpretar,
+
+    /** Carga el modelo en memoria al iniciar la app, para que la primera orden responda rápido */
+    precalentar() {
+      fetch(OLLAMA_URL, { method: 'POST', body: JSON.stringify({ model: OLLAMA_MODEL(), stream: false,
+        keep_alive: '30m', messages: [{ role: 'user', content: 'hola' }] }) })
+        .then(() => LOG.info(`[IA local] Modelo ${OLLAMA_MODEL()} listo`))
+        .catch(() => LOG.info('[IA local] Ollama no disponible; se usarán las reglas locales'));
+    },
 
     async ask(userMsg) {
       LOG.info(`🧠 Procesando: "${userMsg.slice(0, 60)}"`);

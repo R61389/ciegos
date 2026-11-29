@@ -33,8 +33,14 @@ T = {
  "gracias": ["gracias","muchas gracias","muy amable","te lo agradezco","gracias por todo"],
  "estado_baston": ["cómo está el bastón","batería del bastón","el bastón está conectado","estado del bastón",
   "cuánta batería tiene el bastón"],
+ "cambiar_ruta": ["cambia de ruta","cambia de ruta para llegar al mismo destino","quiero ir por otro camino","busca otra ruta",
+  "llévame por otro lado","otra ruta por favor","quiero otra ruta","cambia el camino","ruta alternativa","vamos por otra calle"],
+ "clima": ["cómo está el clima","qué tiempo hace","va a llover","está lloviendo","qué temperatura hace","hace frío afuera",
+  "necesito paraguas","cómo está el tiempo hoy","va a hacer calor"],
+ "eventos": ["hay algún bloqueo","hay marchas en el camino","está cerrada la calle","hay obras en la ruta","el camino está libre",
+  "hay algún problema en la ruta","hay algún evento por aquí","hay conflictos en el camino"],
  "desconocido": ["qué hora es","cuéntame un chiste","cuánto es dos más dos","pon música","quién ganó el partido",
-  "cómo está el clima","llueve hoy","qué día es hoy","abre whatsapp","eh","mmm","no sé"],
+  "qué día es hoy","abre whatsapp","eh","mmm","no sé"],
 }
 PREF = ["", "", "", "oye ", "por favor ", "vozurbana ", "eh ", "a ver "]
 SUF = ["", "", "", " por favor", " porfa", " rápido"]
@@ -60,14 +66,14 @@ def ejemplo(intent):
     return {"entrada": frase, "salida": json.dumps(out, ensure_ascii=False)}
 
 pesos = {"navegar": 40, "detener": 9, "repetir": 8, "tiempo_restante": 6, "guardar_ruta": 4, "mis_rutas": 4,
-         "emergencia": 9, "saludo": 4, "gracias": 3, "estado_baston": 3, "desconocido": 10}
+         "emergencia": 9, "cambiar_ruta": 5, "clima": 4, "eventos": 4, "saludo": 4, "gracias": 3, "estado_baston": 3, "desconocido": 10}
 def lote(n):
     ints = random.choices(list(pesos), weights=pesos.values(), k=n)
     return [ejemplo(i) for i in ints]
 
 SISTEMA = ("Eres el intérprete de comandos de VozUrbana, asistente de movilidad para personas con discapacidad visual "
            "en Cochabamba. Devuelve solo un JSON con la clave \"intencion\" (navegar, detener, repetir, tiempo_restante, "
-           "guardar_ruta, mis_rutas, emergencia, saludo, gracias, estado_baston o desconocido) y, si es navegar, la clave \"destino\".")
+           "guardar_ruta, mis_rutas, emergencia, cambiar_ruta, clima, eventos, saludo, gracias, estado_baston o desconocido) y, si es navegar, la clave \"destino\".")
 def a_chat(e):
     return {"messages": [{"role": "system", "content": SISTEMA}, {"role": "user", "content": e["entrada"]},
                          {"role": "assistant", "content": e["salida"]}]}

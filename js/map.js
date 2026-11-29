@@ -70,130 +70,94 @@ const MapEngine = (() => {
     LOG.info(`Mapa inicializado en ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
   }
 
-  // ─── Calcular y mostrar ruta ──────────────────
-  function calcRoute(destLat, destLng, callbacks) {
+  // ─── Calcular y mostrar ruta (con alternativas) ─────────────
+  let _routes  = [];   // rutas normalizadas: {points, steps, distance, duration}
+  let _altIdx  = 0;
+  let _destKey = '';
+
+  async function calcRoute(destLat, destLng, callbacks, altIdx = 0) {
     if (!_map) { LOG.warn('Mapa no inicializado'); return; }
+    _onRoute = callbacks?.onRoute || _onRoute;
+    _onError = callbacks?.onError || _onError;
 
-    _onRoute = callbacks?.onRoute;
-    _onError = callbacks?.onError;
-    _clearRoute();
-
-    _destMk = L.marker([destLat, destLng], { icon: _destIcon() }).addTo(_map);
-
+    // Siempre se recalculan desde la posición actual; nextRoute() reutiliza las alternativas
     const mapsKey = localStorage.getItem('maps_key');
-    if (mapsKey) {
-      _calcRouteGoogle(destLat, destLng, mapsKey);
-    } else {
-      _calcRouteOSRM(destLat, destLng);
-    }
+    _routes = (mapsKey && await _routesGoogle(destLat, destLng, mapsKey)) || await _routesOSRM(destLat, destLng) || [];
+    _destKey = `${destLat},${destLng}`;
+    if (!_routes.length) { if (_onError) _onError(new Error('sin ruta')); return; }
+    _altIdx = altIdx % _routes.length;
+    _drawRoute(_routes[_altIdx], destLat, destLng);
   }
 
-  // ─── Ruta con Google Directions ───────────────
-  async function _calcRouteGoogle(destLat, destLng, key) {
+  /** Cambia a la siguiente ruta alternativa. Devuelve false si no hay otra. */
+  function nextRoute() {
+    if (_routes.length < 2) return false;
+    const [lat, lng] = _destKey.split(',').map(Number);
+    _altIdx = (_altIdx + 1) % _routes.length;
+    _drawRoute(_routes[_altIdx], lat, lng);
+    return true;
+  }
+  function routeCount() { return _routes.length; }
+  function currentRoutePoints() { return _routes[_altIdx]?.points || []; }
+
+  function _drawRoute(rt, destLat, destLng) {
+    _clearRoute();
+    _destMk = L.marker([destLat, destLng], { icon: _destIcon() }).addTo(_map);
+    const poly   = L.polyline(rt.points, { color: 'rgba(0,150,255,0.85)', weight: 5, dashArray: '14 7' }).addTo(_map);
+    const polyBg = L.polyline(rt.points, { color: 'rgba(0,150,255,0.15)', weight: 22 }).addTo(_map);
+    _map.fitBounds(poly.getBounds(), { padding: [40, 40] });
+    _route = { remove: () => { poly.remove(); polyBg.remove(); } };
+
+    const realSec = Navigation.calcRealTime(rt.distance);
+    const useSec  = Math.max(rt.duration, realSec);
+    AppState.steps    = rt.steps;
+    AppState.stepIdx  = 0;
+    AppState.totalSec = useSec;
+    AppState.remSec   = useSec;
+    if (_onRoute) _onRoute({ summary: { totalDistance: rt.distance, totalTime: useSec }, index: _altIdx, total: _routes.length }, useSec);
+  }
+
+  // ─── Rutas con Google Directions ──────────────
+  async function _routesGoogle(destLat, destLng, key) {
     try {
       const params = new URLSearchParams({
-        origin:      `${AppState.lat},${AppState.lng}`,
-        destination: `${destLat},${destLng}`,
-        mode:        'walking',
-        language:    'es',
-        key,
+        origin: `${AppState.lat},${AppState.lng}`, destination: `${destLat},${destLng}`,
+        mode: 'walking', language: 'es', alternatives: 'true', key,
       });
-      const res  = await fetch(`https://maps.googleapis.com/maps/api/directions/json?${params}`);
-      const data = await res.json();
-
-      if (data.status !== 'OK' || !data.routes?.length) {
-        LOG.warn('Google Directions falló, usando OSRM');
-        _calcRouteOSRM(destLat, destLng);
-        return;
-      }
-
-      const route = data.routes[0];
-      const leg   = route.legs[0];
-
-      // Dibujar polyline decodificada
-      const points = _decodePolyline(route.overview_polyline.points);
-      const poly = L.polyline(points, {
-        color:     'rgba(0,220,255,0.78)',
-        weight:    4,
-        dashArray: '14 7',
-      }).addTo(_map);
-      const polyBg = L.polyline(points, {
-        color:  'rgba(0,200,255,0.1)',
-        weight: 24,
-      }).addTo(_map);
-      _map.fitBounds(poly.getBounds(), { padding: [40, 40] });
-
-      // Construir steps compatibles con el resto de la app
-      const steps = leg.steps.map(s => ({
-        type:        s.maneuver || 'continue',
-        modifier:    s.maneuver || '',
-        road:        s.html_instructions.replace(/<[^>]+>/g, ''),
-        distance:    s.distance.value,
-        duration:    s.duration.value,
-        instruction: s.html_instructions.replace(/<[^>]+>/g, ''),
-      }));
-
-      const totalDist = leg.distance.value;
-      const realSec   = Navigation.calcRealTime(totalDist);
-      const useSec    = Math.max(leg.duration.value, realSec);
-
-      AppState.steps    = steps;
-      AppState.stepIdx  = 0;
-      AppState.totalSec = useSec;
-      AppState.remSec   = useSec;
-
-      // Guardar referencia para limpiar después
-      _route = { _polylines: [poly, polyBg], remove: () => { poly.remove(); polyBg.remove(); } };
-
-      if (_onRoute) _onRoute({ summary: { totalDistance: totalDist, totalTime: useSec } }, useSec);
-
-    } catch (e) {
-      LOG.warn('Error Google Directions:', e.message);
-      _calcRouteOSRM(destLat, destLng);
-    }
+      const data = await (await fetch(`https://maps.googleapis.com/maps/api/directions/json?${params}`)).json();
+      if (data.status !== 'OK' || !data.routes?.length) return null;
+      return data.routes.map(r => {
+        const leg = r.legs[0];
+        const steps = leg.steps.map(s => ({
+          type: s.maneuver || 'continue', modifier: s.maneuver || '',
+          road: s.html_instructions.replace(/<[^>]+>/g, ''), instruction: s.html_instructions.replace(/<[^>]+>/g, ''),
+          distance: s.distance.value, duration: s.duration.value,
+          waypoint: { lat: s.start_location.lat, lng: s.start_location.lng },
+        }));
+        steps.push({ type: 'DestinationReached', distance: 0, waypoint: { lat: leg.end_location.lat, lng: leg.end_location.lng } });
+        return { points: _decodePolyline(r.overview_polyline.points), steps, distance: leg.distance.value, duration: leg.duration.value };
+      });
+    } catch (e) { LOG.warn('Error Google Directions:', e.message); return null; }
   }
 
-  // ─── Ruta con OSRM (fallback) ─────────────────
-  function _calcRouteOSRM(destLat, destLng) {
-    _route = L.Routing.control({
-      waypoints: [
-        L.latLng(AppState.lat, AppState.lng),
-        L.latLng(destLat, destLng),
-      ],
-      router: L.Routing.osrmv1({
-        serviceUrl: 'https://router.project-osrm.org/route/v1',
-        profile:    'foot',
-      }),
-      lineOptions: {
-        styles: [
-          { color: 'rgba(0,200,255,0.1)',  weight: 24 },
-          { color: 'rgba(0,220,255,0.78)', weight: 4, dashArray: '14 7' },
-        ],
-        extendToWaypoints:    false,
-        missingRouteTolerance: 0,
-      },
-      createMarker:       () => null,
-      addWaypoints:       false,
-      routeWhileDragging: false,
-      fitSelectedRoutes:  true,
-      show:               false,
-    }).addTo(_map);
-
-    _route.on('routesfound', (e) => {
-      const rt    = e.routes[0];
-      const realSec = Navigation.calcRealTime(rt.summary.totalDistance);
-      const useSec  = Math.max(rt.summary.totalTime, realSec);
-      AppState.steps    = rt.instructions;
-      AppState.stepIdx  = 0;
-      AppState.totalSec = useSec;
-      AppState.remSec   = useSec;
-      if (_onRoute) _onRoute(rt, useSec);
-    });
-
-    _route.on('routingerror', (e) => {
-      LOG.warn('Error OSRM:', e.error?.message);
-      if (_onError) _onError(e);
-    });
+  // ─── Rutas con OSRM (respaldo, sin clave) ─────
+  async function _routesOSRM(destLat, destLng) {
+    try {
+      const url = `https://router.project-osrm.org/route/v1/foot/${AppState.lng},${AppState.lat};${destLng},${destLat}` +
+                  '?alternatives=3&steps=true&overview=full&geometries=geojson';
+      const data = await (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
+      if (data.code !== 'Ok' || !data.routes?.length) return null;
+      return data.routes.map(r => ({
+        points: r.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+        distance: r.distance, duration: r.duration,
+        steps: r.legs[0].steps.map(s => ({
+          type: s.maneuver.type === 'arrive' ? 'DestinationReached' : s.maneuver.type,
+          modifier: s.maneuver.modifier || '', road: s.name || '',
+          distance: s.distance, duration: s.duration,
+          waypoint: { lat: s.maneuver.location[1], lng: s.maneuver.location[0] },
+        })),
+      }));
+    } catch (e) { LOG.warn('Error OSRM:', e.message); return null; }
   }
 
   // ─── Decodificar polyline de Google ───────────
@@ -247,12 +211,13 @@ const MapEngine = (() => {
   // ─── Destruir mapa ────────────────────────────
   function destroy() {
     _clearRoute();
+    _routes = []; _destKey = ''; _altIdx = 0;
     if (_userMk && _map) _map.removeLayer(_userMk);
     if (_map) { _map.remove(); _map = null; }
     _userMk = null;
   }
 
   // ─── API pública ──────────────────────────────
-  return { init, calcRoute, moveUser, show, hide, destroy };
+  return { init, calcRoute, nextRoute, routeCount, currentRoutePoints, moveUser, show, hide, destroy };
 
 })();

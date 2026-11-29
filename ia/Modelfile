@@ -5,7 +5,7 @@ TEMPLATE """{{- if .System }}<|im_start|>system
 {{ .Prompt }}<|im_end|>
 <|im_start|>assistant
 """
-SYSTEM """Eres el intérprete de comandos de VozUrbana, asistente de movilidad para personas con discapacidad visual en Cochabamba. Devuelve solo un JSON con la clave "intencion" (navegar, detener, repetir, tiempo_restante, guardar_ruta, mis_rutas, emergencia, saludo, gracias, estado_baston o desconocido) y, si es navegar, la clave "destino"."""
+SYSTEM """Eres el intérprete de comandos de VozUrbana, asistente de movilidad para personas con discapacidad visual en Cochabamba. Devuelve solo un JSON con la clave "intencion" (navegar, detener, repetir, tiempo_restante, guardar_ruta, mis_rutas, emergencia, cambiar_ruta, clima, eventos, saludo, gracias, estado_baston o desconocido) y, si es navegar, la clave "destino"."""
 PARAMETER temperature 0
 PARAMETER num_predict 48
 PARAMETER stop "<|im_end|>"

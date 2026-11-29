@@ -292,11 +292,18 @@ const AI = (() => {
   // La orden de detenerse nunca depende del modelo
   const DETENER = /^(oye |a ver |eh |vozurbana )*(para|detente|stop|cancela|cancelar|basta)( la ruta| la navegaci[oó]n)?( por favor| porfa)?$/i;
 
+  const CAMBIAR_RUTA = /(cambia(r)?( de| la)? (ruta|camino)|otra ruta|otro camino|ruta alternativa|por otro lado|por otra calle)/i;
+  const CLIMA   = /(clima|qu[eé] tiempo hace|c[oó]mo est[aá] el tiempo|va a llover|est[aá] lloviendo|lluvia|temperatura|hace (fr[ií]o|calor))/i;
+  const EVENTOS = /(bloqueo|marcha|protesta|conflicto|cerrad|cierre|obras?\b|evento|est[aá] libre el camino|(el )?camino est[aá] libre|problema(s)? en (el|la) (camino|ruta))/i;
   const WAKE = /^(oye |a ver )?(voz ?urbana|bos ?urbana|vos ?urbana|boz ?urbana)[,\s]*/i;
 
   async function _interpretar(frase) {
     const f = frase.trim().toLowerCase().replace(WAKE, '');
     if (DETENER.test(f)) return { intencion: 'detener' };
+    // Funciones nuevas que el modelo aún no conoce: se resuelven con reglas
+    if (CAMBIAR_RUTA.test(f)) return { intencion: 'cambiar_ruta' };
+    if (CLIMA.test(f))        return { intencion: 'clima' };
+    if (EVENTOS.test(f))      return { intencion: 'eventos' };
     try {
       const r = await fetch(OLLAMA_URL, {
         method: 'POST', signal: AbortSignal.timeout(10000),
@@ -323,6 +330,9 @@ const AI = (() => {
       case 'emergencia':     return Skills.emergency.handle();
       case 'saludo':         return Skills.greet.handle();
       case 'gracias':        return Skills.thanks.handle();
+      case 'cambiar_ruta':   return { text: '', commands: { altRoute: true } };
+      case 'clima':          return { text: '', commands: { weather: true } };
+      case 'eventos':        return { text: '', commands: { events: true } };
       case 'estado_baston':  return { text: 'El estado del bastón se muestra en el panel del sensor.', commands: {} };
       default:               return null;
     }

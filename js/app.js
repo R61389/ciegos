@@ -243,22 +243,21 @@ const App = (() => {
       return;
     }
 
-    // ── Durante navegación: cualquier comando vehiculado por vozurbana ──
+    // ── Durante navegación: el intérprete decide (evita que «para llegar…» detenga la guía) ──
     if (AppState.navOn) {
-      if (STOP_WORDS.some(w => t.includes(w))) {
+      UI.showUserBubble(`vozurbana ${t}`);
+      const ia = await AI.interpretar(t);
+      if (ia?.intencion === 'detener') {
         const m = 'Entendido, paramos.';
         UI.showAIBubble(m);
         Voice.speakNow(m, _stopNav);
         return;
       }
-      // Repetir instrucción
-      if (t.includes('repite') || t.includes('otra vez') || t.includes('qué debo') || t.includes('dónde')) {
+      if (ia?.intencion === 'repetir') {
         const inst = document.getElementById('nvmain')?.textContent;
         if (inst) { Voice.speakNow(inst); UI.showAIBubble(inst); }
         return;
       }
-      // Cualquier otro comando pasa al chat libre
-      UI.showUserBubble(`vozurbana ${t}`);
       _handleFreeChat(t);
       return;
     }
@@ -400,6 +399,43 @@ const App = (() => {
     Voice.speak(info, () => setTimeout(_launchNav, 400));
   }
 
+
+  // ─── Acompañamiento durante la navegación ─────
+  let _ultimaVoz = 0;
+  let _acompanamiento = null;
+  const AVISO_IMPREVISTOS = ' No tengo información en tiempo real de marchas o bloqueos: si escuchas algo inusual, detente en un lugar seguro y pide ayuda.';
+
+  function _cambiarRuta() {
+    if (!AppState.navOn) {
+      const m = 'Primero dime a dónde quieres ir y luego podré buscarte otro camino.';
+      UI.showAIBubble(m); Voice.speakNow(m); return;
+    }
+    if (!MapEngine.nextRoute()) {
+      const m = 'No encontré otra ruta para llegar a este destino. Seguimos por la misma.';
+      UI.showAIBubble(m); Voice.speakNow(m);
+    }
+  }
+
+  function _informarCierres(siempre) {
+    Entorno.cierres(MapEngine.currentRoutePoints()).then(m => {
+      const hay = m.startsWith('Atención');
+      if (!siempre && !hay) return;
+      const texto = siempre ? m + AVISO_IMPREVISTOS : m;
+      UI.showAIBubble(texto); Voice.speak(texto); _ultimaVoz = Date.now();
+    });
+  }
+
+  function _iniciarAcompanamiento() {
+    clearInterval(_acompanamiento);
+    _ultimaVoz = Date.now();
+    _acompanamiento = setInterval(() => {
+      if (!AppState.navOn || Voice.speaking || Date.now() - _ultimaVoz < 100000) return;
+      const rem = (AppState.steps || []).slice(AppState.stepIdx || 0).reduce((s, x) => s + (x.distance || 0), 0);
+      const m = `Vas bien. Te faltan ${Utils.fmtDistSp(rem)} para llegar a ${AppState.destName}, unos ${Utils.fmtTimeSp(AppState.remSec || 0)}.`;
+      UI.showAIBubble(m); Voice.speak(m); _ultimaVoz = Date.now();
+    }, 20000);
+  }
+
   // ─── Lanzar navegación ────────────────────────
   function _launchNav() {
     AppState.navOn = true;
@@ -417,10 +453,16 @@ const App = (() => {
           AppState.steps[0], true, dist, time
         );
 
+        const pre = rt.index > 0
+          ? `Te llevo por otra ruta, la opción ${rt.index + 1} de ${rt.total}. `
+          : (rt.total > 1 ? '' : '');
         UI.updateNavStep(inst, AppState.steps[0],
           AppState.steps.reduce((s, x) => s + (x.distance || 0), 0));
-        UI.showAIBubble(inst);
-        Voice.speakNow(inst);
+        UI.showAIBubble(pre + inst);
+        Voice.speakNow(pre + inst);
+        _ultimaVoz = Date.now();
+        _informarCierres(false);
+        _iniciarAcompanamiento();
 
         Navigation.startTimers((elapsed, remSec) => {
           UI.updateHUD(elapsed, remSec);
@@ -447,6 +489,7 @@ const App = (() => {
     UI.updateNavStep(inst, step, distRem);
     UI.showAIBubble(inst);
     Voice.speakNow(inst);
+    _ultimaVoz = Date.now();
     // Tras hablar, volver a wake word mode
     // (speakNow ya llama _resumeMic vía voice.js)
   }
@@ -487,6 +530,7 @@ const App = (() => {
   function _stopNav() {
     if (!AppState.navOn) return;
     AppState.navOn = false;
+    clearInterval(_acompanamiento);
     Navigation.stopTimers();
     Navigation.stopGPS();
     MapEngine.hide();
@@ -550,13 +594,6 @@ const App = (() => {
       return;
     }
 
-    // Parar navegación
-    if (STOP_WORDS.some(w => t.includes(w)) && AppState.navOn) {
-      const m = 'Entendido, paramos.';
-      UI.showAIBubble(m);
-      Voice.speakNow(m, _stopNav);
-      return;
-    }
 
     // Repetir instrucción
     if (t.includes('repite') || t.includes('otra vez') || t.includes('qué debo')) {
@@ -579,6 +616,11 @@ const App = (() => {
     if (commands.nav) setTimeout(() => _searchAndNavigate(commands.nav), 1500);
     if (commands.save) setTimeout(_doSaveCurrentRoute, 900);
     if (commands.showRoutes) RoutesPanel.open();
+    if (commands.altRoute) _cambiarRuta();
+    if (commands.weather) {
+      Entorno.clima(AppState.lat, AppState.lng).then(m => { UI.showAIBubble(m); Voice.speakNow(m); _ultimaVoz = Date.now(); });
+    }
+    if (commands.events) _informarCierres(true);
 
     // Volver a escuchar — siempre en modo 'dest' (filtro vozurbana activo en voice.js)
     setTimeout(() => {

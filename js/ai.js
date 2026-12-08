@@ -303,13 +303,36 @@ const AI = (() => {
     [/^(rep[ií]te(lo|me)?|rep[ií]tame|otra vez|no (te )?(escuch[eé]|o[ií]))\b/i,              'repetir'],
     [/(qu[eé] hora|la hora|qu[eé] d[ií]a es( hoy)?|qu[eé] fecha)/i,                         'hora'],
     [/(guarda(r)?|graba(r)?) (esta |la )?ruta/i,                                                 'guardar_ruta'],
+    [/(descarga|exporta|baja|guarda) (mis |las )?frases/i,                                     'exportar_frases'],
     [/(mis rutas|rutas guardadas)/i,                                                             'mis_rutas'],
     [/(auxilio|socorro|emergencia|me ca[ií]|me perd[ií]|estoy perdid[oa]|ayuda urgente)/i,     'emergencia'],
     [/^(gracias|muchas gracias|te agradezco)/i,                                                  'gracias'],
     [/^(hola|buen(os|as) (d[ií]as|tardes|noches))[.!]*$/i,                                       'saludo'],
   ];
 
+  // Registro de frases reales (para revisarlas y reentrenar). Solo queda en este dispositivo.
+  function _registrar(frase, res, fuente) {
+    try {
+      const k = 'vu_frases', l = JSON.parse(localStorage.getItem(k) || '[]');
+      l.push({ frase, intencion: res?.intencion || null, destino: res?.destino || null, fuente, t: new Date().toISOString() });
+      localStorage.setItem(k, JSON.stringify(l.slice(-2000)));
+    } catch (_) {}
+  }
+  function exportarFrases() {
+    const l = JSON.parse(localStorage.getItem('vu_frases') || '[]');
+    const blob = new Blob([l.map(x => JSON.stringify(x)).join('\n')], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'frases_vozurbana.jsonl'; a.click();
+    return l.length;
+  }
+
   async function _interpretar(frase) {
+    const r = await _interpretarSinRegistro(frase);
+    _registrar(frase, r, r?._fuente || (r ? 'reglas' : 'ninguna'));
+    if (r) delete r._fuente;
+    return r;
+  }
+
+  async function _interpretarSinRegistro(frase) {
     const f = frase.trim().toLowerCase().replace(WAKE, '');
     if (DETENER.test(f)) return { intencion: 'detener' };
     const nav = f.match(NAVEGAR);
@@ -326,7 +349,7 @@ const AI = (() => {
           options: { temperature: 0, num_ctx: 512, num_predict: 40 }, messages: [{ role: 'user', content: f }] }),
       });
       const j = JSON.parse((await r.json()).message.content);
-      if (j && j.intencion) { LOG.info(`[IA local] ${f} → ${JSON.stringify(j)}`); return j; }
+      if (j && j.intencion) { LOG.info(`[IA local] ${f} → ${JSON.stringify(j)}`); j._fuente = 'modelo'; return j; }
     } catch (e) {
       LOG.debug('Modelo local no disponible, se usan las reglas:', e.message);
     }
@@ -346,6 +369,7 @@ const AI = (() => {
       case 'saludo':         return Skills.greet.handle();
       case 'gracias':        return Skills.thanks.handle();
       case 'hora':           return Skills.hora.handle();
+      case 'exportar_frases': { const n = exportarFrases(); return { text: `Listo, descargué ${n} frases en el archivo frases_vozurbana. Con ellas podemos entrenarme mejor.`, commands: {} }; }
       case 'cambiar_ruta':   return { text: '', commands: { altRoute: true } };
       case 'clima':          return { text: '', commands: { weather: true } };
       case 'eventos':        return { text: '', commands: { events: true } };
@@ -358,6 +382,7 @@ const AI = (() => {
   //  API PÚBLICA
   // ═══════════════════════════════════════════════
   return {
+    exportarFrases,
 
     /** Devuelve {intencion, destino?} o null si no hay modelo ni regla de seguridad aplicable */
     interpretar: _interpretar,

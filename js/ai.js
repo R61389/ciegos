@@ -301,9 +301,24 @@ const AI = (() => {
   const EVENTOS = /(bloqueo|marcha|protesta|conflicto|cerrad|cierre|obras?\b|evento|est[aá] libre el camino|(el )?camino est[aá] libre|problema(s)? en (el|la) (camino|ruta))/i;
   const WAKE = /^(oye |a ver )?(voz ?urbana|bos ?urbana|vos ?urbana|boz ?urbana)[,\s]*/i;
 
+  // Órdenes frecuentes: respuesta instantánea sin esperar al modelo
+  const NAVEGAR = /^(?:por favor |porfa )?(?:ll[eé]vame|vamos|quiero ir|necesito ir|quisiera ir|me llevas|gu[ií]ame|dir[ií]geme|ay[uú]dame a llegar|c[oó]mo llego|ir)(?: por favor)? (?:a la |al |a |hasta (?:el |la )?|hacia (?:el |la )?)(.{3,}?)(?: por favor| porfa)?[.?!]*$/i;
+  const RAPIDAS = [
+    [/(cu[aá]nto (me |nos )?falta|cu[aá]nto tiempo|a qu[eé] distancia|ya (casi )?llego|falta mucho)/i, 'tiempo_restante'],
+    [/^(rep[ií]te(lo|me)?|rep[ií]tame|otra vez|no (te )?(escuch[eé]|o[ií]))\b/i,              'repetir'],
+    [/(guarda(r)?|graba(r)?) (esta |la )?ruta/i,                                                 'guardar_ruta'],
+    [/(mis rutas|rutas guardadas)/i,                                                             'mis_rutas'],
+    [/(auxilio|socorro|emergencia|me ca[ií]|me perd[ií]|estoy perdid[oa]|ayuda urgente)/i,     'emergencia'],
+    [/^(gracias|muchas gracias|te agradezco)/i,                                                  'gracias'],
+    [/^(hola|buen(os|as) (d[ií]as|tardes|noches))[.!]*$/i,                                       'saludo'],
+  ];
+
   async function _interpretar(frase) {
     const f = frase.trim().toLowerCase().replace(WAKE, '');
     if (DETENER.test(f)) return { intencion: 'detener' };
+    const nav = f.match(NAVEGAR);
+    if (nav) return { intencion: 'navegar', destino: nav[1].trim() };
+    for (const [re, intencion] of RAPIDAS) if (re.test(f)) return { intencion };
     // Funciones nuevas que el modelo aún no conoce: se resuelven con reglas
     if (CAMBIAR_RUTA.test(f)) return { intencion: 'cambiar_ruta' };
     if (CLIMA.test(f))        return { intencion: 'clima' };
@@ -312,7 +327,7 @@ const AI = (() => {
       const r = await fetch(OLLAMA_URL, {
         method: 'POST', signal: AbortSignal.timeout(10000),
         body: JSON.stringify({ model: OLLAMA_MODEL(), stream: false, format: 'json', keep_alive: '30m',
-          options: { temperature: 0 }, messages: [{ role: 'user', content: f }] }),
+          options: { temperature: 0, num_ctx: 512, num_predict: 40 }, messages: [{ role: 'user', content: f }] }),
       });
       const j = JSON.parse((await r.json()).message.content);
       if (j && j.intencion) { LOG.info(`[IA local] ${f} → ${JSON.stringify(j)}`); return j; }

@@ -169,7 +169,7 @@ const App = (() => {
 
     setTimeout(() => {
       const msg = AI.isOnline
-        ? 'Hola, soy VozUrbana. Dime a dónde quieres ir, por ejemplo: llévame al mercado. Mientras conversamos no hace falta que digas mi nombre.'
+        ? `${new Date().getHours() < 12 ? 'Buenos días' : new Date().getHours() < 19 ? 'Buenas tardes' : 'Buenas noches'}, soy VozUrbana y voy a acompañarte. Háblame con naturalidad, no hace falta que digas mi nombre. ¿A dónde quieres ir? Por ejemplo: llévame al mercado.`
         : 'Hola. Estoy sin conexión, pero dime a dónde quieres ir y lo intento.';
       UI.showAIBubble(msg);
       UI.setMid('IA local ✓');
@@ -265,8 +265,11 @@ const App = (() => {
 
     // ── Modo destino (fuera de navegación) ──
     if (mode === 'dest' || mode === 'free') {
-      UI.showUserBubble(t);
       const ia = await AI.interpretar(t);
+      // Fuera de conversación y sin «vozurbana»: solo órdenes claras (evita charlas de alrededor)
+      if (sinWake === 'fuera' && (!ia || ia.intencion === 'desconocido')) { LOG.debug(`Ignorado: "${t}"`); return; }
+      if (sinWake === 'fuera') Voice.abrirConversacion?.();
+      UI.showUserBubble(t);
       if (ia && ia.intencion === 'navegar' && ia.destino) _searchAndNavigate(ia.destino);
       else if (ia && ia.intencion !== 'navegar') _handleFreeChat(t);
       else _searchAndNavigate(t);

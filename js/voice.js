@@ -265,10 +265,10 @@ const Voice = (() => {
         return;
       }
 
-      // ══ FILTRO VOZURBANA (fuera de conversación) ══════════
+      // ══ Fuera de conversación: también sin «vozurbana»; la app solo actúa si es una orden clara ══
       if (!_hasWakeWord(best)) {
-        LOG.debug(`⊘ Ignorado (sin vozurbana): "${best}"`);
-        UI.setMicStatus('Esperando «vozurbana»...', false);
+        LOG.info(`… Sin palabra clave (fuera de conversación): "${best}"`);
+        if (_onResult) _onResult(best, capturedMode, 'fuera');
         return;
       }
 
@@ -320,7 +320,7 @@ const Voice = (() => {
     r.onstart = () => {
       _micActive = true;
       _micRestarts = 0;
-      UI.setMicStatus(Date.now() < _ventanaHasta || AppState.navOn ? 'Te escucho…' : 'Di «vozurbana» para empezar', false);
+      UI.setMicStatus(Date.now() < _ventanaHasta || AppState.navOn ? 'Te escucho…' : 'Te escucho…', false);
       LOG.debug(`Mic iniciado en modo: ${mode}`);
     };
 
@@ -352,6 +352,7 @@ const Voice = (() => {
 
   // ─── API pública ──────────────────────────────
   return {
+    abrirConversacion: () => _abrirVentana(),
 
     /**
      * Hablar un texto. Se encola si hay otro mensaje en curso.

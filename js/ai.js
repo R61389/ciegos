@@ -19,6 +19,17 @@ const AI = (() => {
   //  SKILLS — módulos de intención (estilo OpenJarvis)
   // ═══════════════════════════════════════════════
 
+  function _saludoHora(d = new Date()) {
+    const h = d.getHours();
+    return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  }
+  function _horaTexto(d = new Date()) {
+    let h = d.getHours() % 12 || 12; const m = d.getMinutes(), hh = d.getHours();
+    const parte = hh < 12 ? 'de la mañana' : hh < 19 ? 'de la tarde' : 'de la noche';
+    const min = m === 0 ? '' : m === 15 ? ' y cuarto' : m === 30 ? ' y media' : ` y ${m}`;
+    return `${h === 1 ? 'la una' : 'las ' + h}${min} ${parte}`;
+  }
+
   const Skills = {
 
     // ── Skill: Navegación ──────────────────────
@@ -81,11 +92,25 @@ const AI = (() => {
       ],
       handle() {
         const msgs = [
-          '¡Hola! Soy VozUrbana. ¿A dónde quieres ir hoy?',
-          '¡Hola! Estoy lista para acompañarte. ¿Cuál es tu destino?',
-          '¡Buenas! Dime a dónde vamos.',
+          `¡${_saludoHora()}! Qué gusto escucharte. ¿A dónde quieres ir hoy?`,
+          `¡${_saludoHora()}! Aquí estoy para acompañarte. ¿Cuál es tu destino?`,
+          `¡Hola! ${_saludoHora()}. Cuando quieras, dime a dónde vamos.`,
         ];
         return { text: msgs[Math.floor(Math.random() * msgs.length)], commands: {} };
+      }
+    },
+
+    // ── Skill: Hora y fecha ───────────────────
+    hora: {
+      patterns: [/(qu[eé] hora|la hora|qu[eé] d[ií]a es|qu[eé] fecha|es (muy )?tarde)/i],
+      handle() {
+        const d = new Date(), h = d.getHours();
+        const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+        const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+        let t = `Son ${_horaTexto(d)}, del ${dias[d.getDay()]} ${d.getDate()} de ${meses[d.getMonth()]}.`;
+        if (h >= 19 || h < 6) t += ' Ya está oscuro y hay menos gente en la calle; vamos con calma y por avenidas iluminadas.';
+        else if (h >= 12 && h < 14) t += ' Es hora de almuerzo, puede haber más gente y micros en las calles.';
+        return { text: t, commands: {} };
       }
     },
 
@@ -116,7 +141,7 @@ const AI = (() => {
       ],
       handle() {
         return {
-          text: 'Tranquilo, estoy contigo. Respira hondo y quédate quieto en un lugar seguro, junto a una pared si puedes. Si hay alguien cerca, pide ayuda en voz alta. Cuando estés listo, dime a dónde quieres ir y te guío.',
+          text: variar('Estoy aquí contigo, no estás solo. Respira hondo. Quédate en un lugar seguro, junto a una pared si puedes, y si hay alguien cerca pide ayuda en voz alta. Cuando te sientas listo, dime a dónde quieres ir y te llevo paso a paso.', 'Tranquilidad, no te dejo. Primero respira con calma y busca una pared o un lugar donde apoyarte. Si escuchas gente cerca, pide ayuda. Luego dime a dónde vamos y lo resolvemos juntos.'),
           commands: {}
         };
       }
@@ -164,7 +189,7 @@ const AI = (() => {
     const m = msg.trim();
 
     // Orden de prioridad: emergencia > stop > repeat > navigate > resto
-    const priority = ['emergency', 'stop', 'repeat', 'saveRoute', 'myRoutes',
+    const priority = ['emergency', 'stop', 'repeat', 'hora', 'saveRoute', 'myRoutes',
                       'timeLeft', 'greet', 'thanks', 'status', 'info', 'navigate'];
 
     for (const name of priority) {
@@ -276,6 +301,7 @@ const AI = (() => {
   const RAPIDAS = [
     [/(cu[aá]nto (me |nos )?falta|cu[aá]nto tiempo|a qu[eé] distancia|ya (casi )?llego|falta mucho)/i, 'tiempo_restante'],
     [/^(rep[ií]te(lo|me)?|rep[ií]tame|otra vez|no (te )?(escuch[eé]|o[ií]))\b/i,              'repetir'],
+    [/(qu[eé] hora|la hora|qu[eé] d[ií]a es( hoy)?|qu[eé] fecha)/i,                         'hora'],
     [/(guarda(r)?|graba(r)?) (esta |la )?ruta/i,                                                 'guardar_ruta'],
     [/(mis rutas|rutas guardadas)/i,                                                             'mis_rutas'],
     [/(auxilio|socorro|emergencia|me ca[ií]|me perd[ií]|estoy perdid[oa]|ayuda urgente)/i,     'emergencia'],
@@ -319,6 +345,7 @@ const AI = (() => {
       case 'emergencia':     return Skills.emergency.handle();
       case 'saludo':         return Skills.greet.handle();
       case 'gracias':        return Skills.thanks.handle();
+      case 'hora':           return Skills.hora.handle();
       case 'cambiar_ruta':   return { text: '', commands: { altRoute: true } };
       case 'clima':          return { text: '', commands: { weather: true } };
       case 'eventos':        return { text: '', commands: { events: true } };

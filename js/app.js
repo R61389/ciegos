@@ -406,12 +406,13 @@ const App = (() => {
   let _acompanamiento = null;
   const AVISO_IMPREVISTOS = ' Eso sí, no tengo noticias en tiempo real de marchas o bloqueos; si escuchas algo raro, detente en un lugar seguro y avísame.';
 
-  function _cambiarRuta() {
+  async function _cambiarRuta() {
     if (!AppState.navOn) {
       const m = 'Primero dime a dónde quieres ir y después buscamos otro camino.';
       UI.showAIBubble(m); Voice.speakNow(m); return;
     }
-    if (!MapEngine.nextRoute()) {
+    Voice.speakNow(variar('Dame un momento, busco otro camino.', 'Claro, miro por qué otras calles podemos ir.'));
+    if (!(await MapEngine.nextRoute())) {
       const m = 'Busqué, pero no hay otro camino para llegar allí. Seguimos por esta ruta, que es la mejor.';
       UI.showAIBubble(m); Voice.speakNow(m);
     }

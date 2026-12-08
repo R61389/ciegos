@@ -89,14 +89,49 @@ const MapEngine = (() => {
     _drawRoute(_routes[_altIdx], destLat, destLng);
   }
 
-  /** Cambia a la siguiente ruta alternativa. Devuelve false si no hay otra. */
-  function nextRoute() {
-    if (_routes.length < 2) return false;
+  /** Cambia a otra ruta. Si el servidor no dio alternativas, fabrica una pasando por
+   *  calles paralelas (punto intermedio desplazado a un lado). Devuelve false si no hay. */
+  async function nextRoute() {
     const [lat, lng] = _destKey.split(',').map(Number);
-    _altIdx = (_altIdx + 1) % _routes.length;
-    _drawRoute(_routes[_altIdx], lat, lng);
-    return true;
+    if (!_destKey) return false;
+    if (_altIdx + 1 < _routes.length) {
+      _altIdx++; _drawRoute(_routes[_altIdx], lat, lng); return true;
+    }
+    const nueva = await _rutaPorOtroLado(lat, lng);
+    if (nueva) {
+      _routes.push(nueva); _altIdx = _routes.length - 1;
+      _drawRoute(nueva, lat, lng); return true;
+    }
+    if (_routes.length > 1) { _altIdx = 0; _drawRoute(_routes[0], lat, lng); return true; }
+    return false;
   }
+
+  async function _rutaPorOtroLado(destLat, destLng) {
+    const oLat = AppState.lat, oLng = AppState.lng;
+    const mLat = (oLat + destLat) / 2, mLng = (oLng + destLng) / 2;
+    const kx = 111320 * Math.cos(oLat * Math.PI / 180), ky = 110540;          // metros por grado
+    const dx = (destLng - oLng) * kx, dy = (destLat - oLat) * ky;
+    const largo = Math.hypot(dx, dy) || 1;
+    const px = -dy / largo, py = dx / largo;                                     // perpendicular unitaria
+    const base = Math.min(..._routes.map(r => r.distance));
+    const desp = [0.25, 0.4, 0.6].map(f => Math.max(150, Math.min(700, largo * f)));
+    for (const d of desp) for (const lado of [1, -1]) {
+      const via = { lat: mLat + (py * d * lado) / ky, lng: mLng + (px * d * lado) / kx };
+      const rs = await _routesOSRM(destLat, destLng, via);
+      const r = rs && rs[0];
+      if (!r || r.distance > base * 1.7) continue;
+      if (_routes.every(otra => _solape(r.points, otra.points) < 0.6)) { LOG.info(`Ruta alternativa por punto intermedio (${Math.round(d)} m)`); return r; }
+    }
+    return null;
+  }
+
+  // Fracción de puntos de A que pasan a menos de 25 m de la ruta B
+  function _solape(a, b) {
+    const k = 111320, cerca = ([la, ln]) => b.some(([lb, nb]) => Math.hypot((la - lb) * k, (ln - nb) * k * Math.cos(la * Math.PI / 180)) < 25);
+    const muestra = a.filter((_, i) => i % 3 === 0);
+    return muestra.filter(cerca).length / (muestra.length || 1);
+  }
+
   function routeCount() { return _routes.length; }
   function currentRoutePoints() { return _routes[_altIdx]?.points || []; }
 
@@ -141,16 +176,18 @@ const MapEngine = (() => {
   }
 
   // ─── Rutas con OSRM, perfil peatonal real (el servidor demo solo tiene autos) ─
-  async function _routesOSRM(destLat, destLng) {
+  async function _routesOSRM(destLat, destLng, via = null) {
     try {
-      const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${AppState.lng},${AppState.lat};${destLng},${destLat}` +
-                  '?alternatives=3&steps=true&overview=full&geometries=geojson';
+      const puntos = [`${AppState.lng},${AppState.lat}`, via && `${via.lng},${via.lat}`, `${destLng},${destLat}`].filter(Boolean).join(';');
+      const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${puntos}` +
+                  `?alternatives=${via ? 'false' : '3'}&steps=true&overview=full&geometries=geojson`;
       const data = await (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
       if (data.code !== 'Ok' || !data.routes?.length) return null;
       return data.routes.map(r => ({
         points: r.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
         distance: r.distance, duration: r.duration,
-        steps: r.legs[0].steps.map(s => ({
+        steps: r.legs.flatMap((leg, li) => leg.steps.filter(s =>
+            !(li < r.legs.length - 1 && s.maneuver.type === 'arrive') && !(li > 0 && s.maneuver.type === 'depart'))).map(s => ({
           type: s.maneuver.type === 'arrive' ? 'DestinationReached' : s.maneuver.type,
           modifier: s.maneuver.modifier || '', road: s.name || '',
           distance: s.distance, duration: s.duration,

@@ -169,8 +169,8 @@ const App = (() => {
 
     setTimeout(() => {
       const msg = AI.isOnline
-        ? 'Hola. Soy VozUrbana. Di vozurbana seguido de tu instrucción. Por ejemplo: vozurbana llévame al mercado.'
-        : 'Hola. Estoy en modo sin conexión. Di vozurbana seguido de a dónde quieres ir.';
+        ? 'Hola, soy VozUrbana. Dime a dónde quieres ir, por ejemplo: llévame al mercado. Mientras conversamos no hace falta que digas mi nombre.'
+        : 'Hola. Estoy sin conexión, pero dime a dónde quieres ir y lo intento.';
       UI.showAIBubble(msg);
       UI.setMid('IA local ✓');
       UI.setWakeActive(false);
@@ -181,14 +181,14 @@ const App = (() => {
   // ─── Manejar resultado de voz ─────────────────
   // Nota: "text" ya llega SIN el prefijo "vozurbana" (filtrado en voice.js).
   // Un text vacío significa que el usuario solo dijo "vozurbana" sin comando.
-  async function _onVoiceResult(text, mode) {
+  async function _onVoiceResult(text, mode, sinWake = false) {
     if (Voice.speaking) return; // anti-bucle
 
     const t = text.toLowerCase().trim();
     LOG.info(`Vozurbana [${mode}]: "${t || '(vacío)'}"`);
 
     // ── ALTO — desactivar asistente completamente ──
-    if (ALTO_WORDS.some(w => t === w || t.startsWith(w))) {
+    if (ALTO_WORDS.some(w => t === w || (!sinWake && t.startsWith(w)))) {
       _onAlto();
       return;
     }
@@ -216,7 +216,7 @@ const App = (() => {
         _stopNav();
         return;
       }
-      Voice.speakNow('Di vozurbana sí para guardar, o vozurbana no para omitir.');
+      Voice.speakNow('Di sí para guardarla, o no para omitir.');
       setTimeout(() => Voice.listen('confirm', _onVoiceResult), 1300);
       return;
     }
@@ -238,15 +238,16 @@ const App = (() => {
         _onConfirm(false); return;
       }
 
-      Voice.speakNow('Di vozurbana sí para confirmar, o vozurbana no para buscar otro lugar.');
+      Voice.speakNow('¿Es ese lugar? Dime sí o no.');
       setTimeout(() => Voice.listen('confirm', _onVoiceResult), 1400);
       return;
     }
 
     // ── Durante navegación: el intérprete decide (evita que «para llegar…» detenga la guía) ──
     if (AppState.navOn) {
-      UI.showUserBubble(`vozurbana ${t}`);
       const ia = await AI.interpretar(t);
+      if (sinWake && (!ia || ia.intencion === 'desconocido')) { LOG.debug(`Ignorado (no es orden): "${t}"`); return; }
+      UI.showUserBubble(t);
       if (ia?.intencion === 'detener') {
         const m = variar('De acuerdo, nos detenemos aquí.', 'Listo, paramos. Aquí sigo si me necesitas.');
         UI.showAIBubble(m);
@@ -264,7 +265,7 @@ const App = (() => {
 
     // ── Modo destino (fuera de navegación) ──
     if (mode === 'dest' || mode === 'free') {
-      UI.showUserBubble(`vozurbana ${t}`);
+      UI.showUserBubble(t);
       const ia = await AI.interpretar(t);
       if (ia && ia.intencion === 'navegar' && ia.destino) _searchAndNavigate(ia.destino);
       else if (ia && ia.intencion !== 'navegar') _handleFreeChat(t);
@@ -273,15 +274,15 @@ const App = (() => {
     }
 
     // ── Conversación libre ──
-    UI.showUserBubble(`vozurbana ${t}`);
+    UI.showUserBubble(t);
     _handleFreeChat(t);
   }
 
   // ── Solo dijeron "vozurbana" — responder y esperar ──
   function _onOnlyWakeWord(mode) {
     let m;
-    if (AppState.savingRoute)    m = 'Di vozurbana sí para guardar, o vozurbana no para omitir.';
-    else if (AppState.confirming) m = 'Di vozurbana sí para confirmar, o vozurbana no para otro lugar.';
+    if (AppState.savingRoute)    m = 'Di sí para guardarla, o no para omitir.';
+    else if (AppState.confirming) m = '¿Es ese lugar? Dime sí o no.';
     else if (AppState.navOn)      m = variar('Aquí estoy, dime.', 'Te escucho, ¿qué necesitas?');
     else                          m = variar('Te escucho. ¿A dónde vamos?', 'Aquí estoy. ¿A dónde quieres ir?');
 

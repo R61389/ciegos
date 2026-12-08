@@ -19,6 +19,9 @@ const Navigation = (() => {
   // Coordenadas centro de Bolivia para priorizar resultados
   const BOLIVIA_LAT  = -16.5;
   const BOLIVIA_LNG  = -64.0;
+  const COCHABAMBA_LAT = -17.3895;
+  const COCHABAMBA_LNG = -66.1568;
+  const MAX_KM         = 60;   // se descartan lugares más lejanos que esto
 
   // ─── Estado ───────────────────────────────────
   let _watchId    = null;
@@ -87,8 +90,10 @@ const Navigation = (() => {
     LOG.info(`🔍 Buscando: "${rawQuery}"`);
 
     // Usar coordenadas del usuario si están disponibles
-    const userLat = AppState.lat || BOLIVIA_LAT;
-    const userLng = AppState.lng || BOLIVIA_LNG;
+    // Punto de referencia: el usuario si el GPS es fiable; si no, el centro de Cochabamba
+    const gpsOk  = AppState.lat && (AppState.acc || 99999) <= 2000;
+    const refLat = gpsOk ? AppState.lat : COCHABAMBA_LAT;
+    const refLng = gpsOk ? AppState.lng : COCHABAMBA_LNG;
 
     // Normalizar el nombre con el diccionario local
     const normalized = await AI.normalizePlaceName(rawQuery);
@@ -98,40 +103,32 @@ const Navigation = (() => {
 
     // ── 1. Google Geocoding (si hay key) ──
     if (MAPS_KEY()) {
-      let result = await _googleGeocode(normalized + ' Bolivia');
-      if (result) { LOG.info(`✓ Google encontró: ${result.name}`); return result; }
-      result = await _googleGeocode(rawQuery + ' Bolivia');
-      if (result) { LOG.info(`✓ Google (original) encontró: ${result.name}`); return result; }
+      const g = await _googleGeocode(normalized + ' Bolivia');
+      if (g) { LOG.info(`✓ Google encontró: ${g.name}`); return g; }
     }
 
-    // ── 2. Nominatim con Bolivia ──
-    LOG.info('Intentando Nominatim cerca del usuario...');
-    let result = (AppState.acc || 99999) <= 2000 ? await _nominatim(normalized.replace(/\s*Bolivia$/i, ''), true) : null;
-    if (result) {
-      LOG.info(`✓ Nominatim (cercano) encontró: ${result.name}`);
-      return result;
-    }
-    result = await _nominatim(normalized + ' Bolivia');
-    if (result) {
-      LOG.info(`✓ Nominatim encontró: ${result.name}`);
-      return result;
+    // ── 2. Photon: entiende nombres parciales y prioriza lo cercano ──
+    const sinBolivia = q => q.replace(/\s*bolivia$/i, '');
+    for (const q of [...new Set([normalized, rawQuery].map(sinBolivia))]) {
+      const p = await _photon(q, refLat, refLng);
+      if (p) { LOG.info(`✓ Photon encontró: ${p.name}`); return p; }
     }
 
-    result = await _nominatim(rawQuery + ' Bolivia');
-    if (result) {
-      LOG.info(`✓ Nominatim (original) encontró: ${result.name}`);
-      return result;
-    }
-
-    // ── 3. Nominatim sin restricción de país ──
-    result = await _nominatim(normalized);
-    if (result) {
-      LOG.info(`✓ Nominatim (sin país) encontró: ${result.name}`);
-      return result;
+    // ── 3. Nominatim (respaldo) ──
+    let result = (AppState.acc || 99999) <= 2000 ? await _nominatim(sinBolivia(normalized), true) : null;
+    if (result) { LOG.info(`✓ Nominatim (cercano) encontró: ${result.name}`); return result; }
+    for (const q of [normalized, rawQuery]) {
+      result = await _nominatim(sinBolivia(q) + ' Bolivia');
+      if (result) { LOG.info(`✓ Nominatim encontró: ${result.name}`); return result; }
     }
 
     LOG.warn(`✗ Lugar no encontrado: "${rawQuery}"`);
     return null;
+  }
+
+  function _distKm(a, b, c, d) {
+    const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) * r / 2), y = (c - a) * r;
+    return 6371 * Math.hypot(x, y);
   }
 
   // ─── Photon — motor de geocoding de OpenStreetMap ──
@@ -140,8 +137,7 @@ const Navigation = (() => {
     try {
       const params = new URLSearchParams({
         q:     query,
-        limit: '5',
-        lang:  'es',
+        limit: '10',
       });
       if (lat && lng) {
         params.set('lat', lat.toFixed(6));
@@ -150,22 +146,26 @@ const Navigation = (() => {
 
       const url = `https://photon.komoot.io/api/?${params}`;
       const res = await fetch(url, {
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(8000),
       });
 
       if (!res.ok) return null;
       const data = await res.json();
       if (!data?.features?.length) return null;
 
-      // Filtrar para priorizar resultados de Bolivia
-      const features = data.features;
-      const bolivian  = features.filter(f =>
-        f.properties?.country === 'Bolivia' ||
-        f.properties?.countrycode === 'BO'
-      );
-
-      // Usar resultados bolivianos primero, luego cualquier resultado
-      const best = bolivian.length > 0 ? bolivian[0] : features[0];
+      // Solo lugares cercanos (evita mandar a otra ciudad); el más cercano primero
+      const km = f => _distKm(lat, lng, f.geometry.coordinates[1], f.geometry.coordinates[0]);
+      const cerca = data.features.filter(f => km(f) <= MAX_KM);   // orden de relevancia de Photon
+      if (!cerca.length) return null;
+      // Si alguno contiene todas las palabras pedidas, preferirlo
+      const palabras = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).filter(w => w.length > 2);
+      const nom = f => (f.properties.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const q0 = palabras.join(' ');
+      const best = cerca.find(f => nom(f) === q0)                                   // nombre exacto
+        || cerca.find(f => nom(f).startsWith(palabras[0] || '') && palabras.every(w => nom(f).includes(w)))
+        || cerca.find(f => palabras.every(w => nom(f).includes(w)))
+        || cerca.find(f => palabras.some(w => nom(f).includes(w)));
+      if (!best) return null;
       const props = best.properties;
       const coords = best.geometry.coordinates; // [lng, lat]
 
@@ -201,7 +201,7 @@ const Navigation = (() => {
         region:  'BO',
       });
       const res = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`, {
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return null;
       const data = await res.json();
@@ -244,7 +244,7 @@ const Navigation = (() => {
             'User-Agent':      NOMINATIM_UA,
             'Accept-Language': 'es',
           },
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(8000),
         }
       );
 

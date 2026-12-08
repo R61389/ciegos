@@ -16,7 +16,11 @@ const Voice = (() => {
   let _synthVoice = null;
   let _waveInterval = null;
   let _restartTimer = null;
-  let _mode       = 'free';    // 'dest' | 'confirm' | 'free' | 'wake' | 'off'
+  let _mode       = 'free';
+  // Ventana de conversación: tras hablar la app o el usuario, no hace falta decir «vozurbana»
+  const VENTANA_MS = 90000;
+  let _ventanaHasta = 0;
+  const _abrirVentana = () => { _ventanaHasta = Date.now() + VENTANA_MS; };    // 'dest' | 'confirm' | 'free' | 'wake' | 'off'
   let _onResult   = null;      // callback cuando el usuario habla
   let _speakQueue = [];        // cola de mensajes de voz
   let _processingQueue = false;
@@ -67,7 +71,7 @@ const Voice = (() => {
   }
 
   function _doSpeak(text, cb) {
-    if (!text) { _speaking = false; if (cb) cb(); return; }
+    if (!text) { _speaking = false; _abrirVentana(); if (cb) cb(); return; }
 
     LOG.info(`🔊 Hablando: "${text.slice(0, 50)}…"`);
     _speaking = true;
@@ -88,7 +92,7 @@ const Voice = (() => {
   // ElevenLabs TTS — async con fallback
   async function _doSpeakEL(text, cb) {
     const done = () => {
-      _speaking = false;
+      _speaking = false; _abrirVentana();
       UI.stopWave();
       setTimeout(() => {
         const antes = _recognition;
@@ -109,7 +113,7 @@ const Voice = (() => {
   // Web Speech API nativo
   function _doSpeakNative(text, cb) {
     if (!window.speechSynthesis) {
-      _speaking = false;
+      _speaking = false; _abrirVentana();
       UI.stopWave();
       if (cb) cb();
       return;
@@ -127,7 +131,7 @@ const Voice = (() => {
 
     u.onend = () => {
       LOG.info('🔊 Fin de síntesis nativa');
-      _speaking = false;
+      _speaking = false; _abrirVentana();
       UI.stopWave();
       setTimeout(() => {
         const antes = _recognition;
@@ -140,7 +144,7 @@ const Voice = (() => {
 
     u.onerror = (e) => {
       LOG.warn('SpeechSynthesis error:', e.error);
-      _speaking = false;
+      _speaking = false; _abrirVentana();
       UI.stopWave();
       setTimeout(() => {
         const antes = _recognition;
@@ -251,7 +255,17 @@ const Voice = (() => {
         return;
       }
 
-      // ══ FILTRO VOZURBANA (solo en modo free/wake) ══════════
+      // ══ Sin «vozurbana»: se acepta durante la navegación o en plena conversación ══
+      if (!_hasWakeWord(best) && (AppState.navOn || Date.now() < _ventanaHasta)) {
+        LOG.info(`✅ Sin palabra clave (conversación activa): "${best}"`);
+        UI.setMicStatus(best, true);
+        _micRestarts = 0;
+        _abrirVentana();
+        if (_onResult) _onResult(best, capturedMode, true);
+        return;
+      }
+
+      // ══ FILTRO VOZURBANA (fuera de conversación) ══════════
       if (!_hasWakeWord(best)) {
         LOG.debug(`⊘ Ignorado (sin vozurbana): "${best}"`);
         UI.setMicStatus('Esperando «vozurbana»...', false);
@@ -263,6 +277,7 @@ const Voice = (() => {
       LOG.info(`✅ Vozurbana detectado. Comando: "${command || '(solo activación)'}"`);
       UI.setMicStatus(`Vozurbana: ${command || '…'}`, true);
       _micRestarts = 0;
+      _abrirVentana();
 
       if (_onResult) _onResult(command, capturedMode);
     };
@@ -305,7 +320,7 @@ const Voice = (() => {
     r.onstart = () => {
       _micActive = true;
       _micRestarts = 0;
-      UI.setMicStatus('Esperando «vozurbana»...', false);
+      UI.setMicStatus(Date.now() < _ventanaHasta || AppState.navOn ? 'Te escucho…' : 'Di «vozurbana» para empezar', false);
       LOG.debug(`Mic iniciado en modo: ${mode}`);
     };
 
@@ -359,7 +374,7 @@ const Voice = (() => {
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (typeof ElevenLabs !== 'undefined') ElevenLabs.cancel();
       _processingQueue = false;
-      _speaking = false;
+      _speaking = false; _abrirVentana();
       _speakQueue.push({ text, cb });
       _processQueue();
     },
@@ -370,7 +385,7 @@ const Voice = (() => {
       _processingQueue = false;
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (typeof ElevenLabs !== 'undefined') ElevenLabs.cancel();
-      _speaking = false;
+      _speaking = false; _abrirVentana();
       UI.stopWave();
     },
 

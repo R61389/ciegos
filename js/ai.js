@@ -183,79 +183,49 @@ const AI = (() => {
   // ═══════════════════════════════════════════════
   //  DICCIONARIO DE LUGARES BOLIVIANOS
   // ═══════════════════════════════════════════════
+  // Formas habladas → nombre como figura en OpenStreetMap (Cochabamba).
+  // Solo nombres: las coordenadas siempre vienen del buscador de mapas.
   const PLACES_BO = {
-    // La Paz
-    'plaza murillo':            'Plaza Murillo La Paz Bolivia',
-    'mercado rodríguez':        'Mercado Rodríguez La Paz Bolivia',
-    'mercado rodriguez':        'Mercado Rodríguez La Paz Bolivia',
-    'sopocachi':                'Sopocachi La Paz Bolivia',
-    'miraflores':               'Miraflores La Paz Bolivia',
-    'san francisco':            'Iglesia San Francisco La Paz Bolivia',
-    'el prado':                 'El Prado La Paz Bolivia',
-    'camacho':                  'Avenida Camacho La Paz Bolivia',
-    'villa fátima':             'Villa Fátima La Paz Bolivia',
-    'villa fatima':             'Villa Fátima La Paz Bolivia',
-    'max paredes':              'Max Paredes La Paz Bolivia',
-    'cementerio':               'Cementerio General La Paz Bolivia',
-    'terminal':                 'Terminal de Buses La Paz Bolivia',
-    'aeropuerto':               'Aeropuerto Internacional Viru Viru Bolivia',
-    'el alto':                  'El Alto Bolivia',
-    'ibc':                      'Instituto Boliviano de la Ceguera La Paz Bolivia',
-    'san miguel':               'San Miguel La Paz Bolivia',
-    'achumani':                 'Achumani La Paz Bolivia',
-    'cota cota':                'Cota Cota La Paz Bolivia',
-    'obrajes':                  'Obrajes La Paz Bolivia',
-    'calacoto':                 'Calacoto La Paz Bolivia',
-    'irpavi':                   'Irpavi La Paz Bolivia',
-    'zona sur':                 'Zona Sur La Paz Bolivia',
-    'san pedro':                'San Pedro La Paz Bolivia',
-    'garita de lima':           'Garita de Lima La Paz Bolivia',
-    // Cochabamba
-    'plaza 14 de septiembre':   'Plaza 14 de Septiembre Cochabamba Bolivia',
-    'cancha':                   'La Cancha Cochabamba Bolivia',
-    'quillacollo':              'Quillacollo Cochabamba Bolivia',
-    'sacaba':                   'Sacaba Cochabamba Bolivia',
-    'tiquipaya':                'Tiquipaya Cochabamba Bolivia',
-    'colcapirhua':              'Colcapirhua Cochabamba Bolivia',
-    'cala cala':                'Cala Cala Cochabamba Bolivia',
-    'recoleta':                 'Recoleta Cochabamba Bolivia',
-    'sarco':                    'Sarco Cochabamba Bolivia',
-    'mercado calatayud':        'Mercado Calatayud Cochabamba Bolivia',
-    'estadio félix capriles':   'Estadio Félix Capriles Cochabamba Bolivia',
-    'estadio felix capriles':   'Estadio Félix Capriles Cochabamba Bolivia',
-    'uiversidad mayor de san simón': 'UMSS Cochabamba Bolivia',
-    'umss':                     'Universidad Mayor de San Simón Cochabamba Bolivia',
-    // Santa Cruz
-    'plaza 24 de septiembre':   'Plaza 24 de Septiembre Santa Cruz Bolivia',
-    'equipetrol':               'Equipetrol Santa Cruz Bolivia',
-    'montero':                  'Montero Santa Cruz Bolivia',
-    'los pozos':                'Los Pozos Santa Cruz Bolivia',
-    'plan 3000':                'Plan 3000 Santa Cruz Bolivia',
-    'villa 1ro de mayo':        'Villa 1ro de Mayo Santa Cruz Bolivia',
-    // Oruro / Potosí / Sucre
-    'plaza 10 de febrero':      'Plaza 10 de Febrero Oruro Bolivia',
-    'plaza 6 de agosto':        'Plaza 6 de Agosto Potosí Bolivia',
-    'plaza 25 de mayo':         'Plaza 25 de Mayo Sucre Bolivia',
-    'cerro rico':               'Cerro Rico Potosí Bolivia',
-    // General
-    'hospital':                 'Hospital Bolivia',
-    'clínica':                  'Clínica Bolivia',
-    'clinica':                  'Clínica Bolivia',
-    'farmacia':                 'Farmacia Bolivia',
-    'supermercado':             'Supermercado Bolivia',
-    'mercado':                  'Mercado Bolivia',
-    'plaza':                    'Plaza Bolivia',
-    'iglesia':                  'Iglesia Bolivia',
-    'banco union':              'Banco Unión Bolivia',
-    'banco bnb':                'Banco BNB Bolivia',
-    'banco fassil':             'Banco Fassil Bolivia',
-    'cajero':                   'Cajero Automático Bolivia',
-    'universidad':              'Universidad Bolivia',
-    'colegio':                  'Colegio Bolivia',
-    'escuela':                  'Escuela Bolivia',
-    'policía':                  'Policía Bolivia',
-    'policia':                  'Policía Bolivia',
-    'bomberos':                 'Bomberos Bolivia',
+    // Universidades
+    'san simón':                'Universidad Mayor de San Simón',
+    'san simon':                'Universidad Mayor de San Simón',
+    'umss':                     'Universidad Mayor de San Simón',
+    'u m s s':                  'Universidad Mayor de San Simón',
+    'la mayor':                 'Universidad Mayor de San Simón',
+    'católica':                 'Universidad Católica Boliviana San Pablo',
+    'catolica':                 'Universidad Católica Boliviana San Pablo',
+    'ucb':                      'Universidad Católica Boliviana San Pablo',
+    'univalle':                 'Universidad Privada del Valle',
+    'universidad del valle':    'Universidad Privada del Valle',
+    'hospital univalle':        'Hospital Univalle',
+    'upb':                      'Universidad Privada Boliviana',
+    'privada boliviana':        'Universidad Privada Boliviana',
+    'unifranz':                 'Unifranz',
+    'franz tamayo':             'Unifranz',
+    'udabol':                   'UDABOL',
+    'aquino':                   'UDABOL',
+    'emi':                      'Escuela Militar de Ingeniería',
+    'escuela militar':          'Escuela Militar de Ingeniería',
+    'cosmos':                   'Universidad Técnica Privada Cosmos',
+    'unitepc':                  'Universidad Técnica Privada Cosmos',
+    'salesiana':                'Universidad Salesiana',
+    'facultad de medicina':     'Facultad de Medicina',
+    // Lugares de referencia
+    'terminal':                 'Terminal de Buses Cochabamba',
+    'aeropuerto':               'Aeropuerto Internacional Jorge Wilstermann',
+    'hospital viedma':          'Hospital Viedma',
+    'viedma':                   'Hospital Viedma',
+    'plaza principal':          'Plaza 14 de Septiembre',
+    'plaza 14':                 'Plaza 14 de Septiembre',
+    'plaza colón':              'Plaza Cristobal Colón',
+    'plaza colon':              'Plaza Cristobal Colón',
+    'el prado':                 'Paseo El Prado',
+    'cristo':                   'Cristo de la Concordia',
+    'mercado calatayud':        'Mercado Calatayud',
+    'calatayud':                'Mercado Calatayud',
+    'estadio':                  'Estadio Félix Capriles',
+    'félix capriles':           'Estadio Félix Capriles',
+    'felix capriles':           'Estadio Félix Capriles',
   };
 
   // ═══════════════════════════════════════════════
@@ -395,14 +365,12 @@ const AI = (() => {
     async normalizePlaceName(query) {
       const q = query.toLowerCase().trim();
       // Buscar en diccionario local
-      for (const [key, val] of Object.entries(PLACES_BO)) {
-        if (q.includes(key)) {
+      for (const [key, val] of Object.entries(PLACES_BO).sort((x, y) => y[0].length - x[0].length)) {
+        if (new RegExp(`(^|\\s)${key}(\\s|$)`).test(q)) {
           LOG.info(`Lugar en diccionario: "${query}" → "${val}"`);
           return val;
         }
       }
-      // Agregar "Bolivia" si no está
-      if (!q.includes('bolivia')) return query + ' Bolivia';
       return query;
     },
 

@@ -140,10 +140,10 @@ const MapEngine = (() => {
     } catch (e) { LOG.warn('Error Google Directions:', e.message); return null; }
   }
 
-  // ─── Rutas con OSRM (respaldo, sin clave) ─────
+  // ─── Rutas con OSRM, perfil peatonal real (el servidor demo solo tiene autos) ─
   async function _routesOSRM(destLat, destLng) {
     try {
-      const url = `https://router.project-osrm.org/route/v1/foot/${AppState.lng},${AppState.lat};${destLng},${destLat}` +
+      const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${AppState.lng},${AppState.lat};${destLng},${destLat}` +
                   '?alternatives=3&steps=true&overview=full&geometries=geojson';
       const data = await (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
       if (data.code !== 'Ok' || !data.routes?.length) return null;

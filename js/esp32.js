@@ -31,6 +31,7 @@ const ESP32Service = (() => {
     if (!ip) return;
     if (_ip === ip && _state === 'connected') return;
     _ip = ip.trim();
+    try { localStorage.setItem('esp32_ip', _ip); } catch (_) {}
     _reconnectAttempts = 0;
     _usePolling = false;
     _cleanUp();

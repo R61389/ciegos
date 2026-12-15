@@ -80,6 +80,17 @@ const App = (() => {
 
     LOG.info('VozUrbana iniciando...');
 
+    // ── Módulo ESP32 (bastón inteligente) ──
+    SensorPanel.init();
+    // Reconexión automática al último bastón usado (el usuario no necesita escribir la IP)
+    const ipBaston = localStorage.getItem('esp32_ip');
+    if (ipBaston) setTimeout(() => ESP32Service.connect(ipBaston), 1500);
+    document.getElementById('esp-log-clear')?.addEventListener('click', () => {
+      EventLog.clear();
+      const list = document.getElementById('esp-log-list');
+      if (list) list.innerHTML = '<div class="esp-log-empty">Sin registros aún.<br>Conecta el ESP32 para comenzar.</div>';
+    });
+
     // ── Módulo Rutas Guardadas ──
     RoutesPanel.init();
 

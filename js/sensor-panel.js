@@ -91,11 +91,11 @@ const SensorAlerts = (() => {
 
   function _trigger(level, distance) {
     clearTimeout(_alertTimer);
+    const d = Math.round(distance);
 
     const overlay = document.getElementById('esp-alert');
     if (overlay) {
       const msg = overlay.querySelector('.esp-alert-msg');
-      const d   = Math.round(distance);
 
       if (msg) {
         msg.textContent =
@@ -127,6 +127,13 @@ const SensorAlerts = (() => {
 
     // Sonido crítico
     if (level === 3) _alarmSound();
+    // Aviso hablado (el usuario no ve la pantalla); se limita a uno cada 4 s
+    if (level >= 2 && typeof Voice !== 'undefined' &&
+        (level > (_trigger._nivel || 0) || Date.now() - (_trigger._ultimo || 0) > 4000)) {
+      _trigger._ultimo = Date.now(); _trigger._nivel = level;
+      setTimeout(() => { if (Date.now() - _trigger._ultimo >= 4000) _trigger._nivel = 0; }, 4000);
+      Voice.speakNow(level === 3 ? `Cuidado, obstáculo muy cerca, a ${d} centímetros.` : `Atención, obstáculo a ${d} centímetros.`);
+    }
   }
 
   return { check };
@@ -530,8 +537,6 @@ const SensorPanel = (() => {
     });
   }
 
-  // Exponer renderLog para el botón limpiar externo
-  SensorPanel._renderLogExt = _renderLog;
-
+  // renderLog se expone en la API para el botón limpiar externo
   return { init, open, close, toggle, _renderLogExt: _renderLog };
 })();

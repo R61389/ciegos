@@ -35,8 +35,8 @@ const AI = (() => {
     // ── Skill: Navegación ──────────────────────
     navigate: {
       patterns: [
-        /(?:llévame|llevame|ir|vamos|quiero ir|navega|navegar|cómo llego|como llego|lleva|ve)\s+(?:a|al|hacia|hasta|para)?\s*(.+)/i,
-        /(?:quiero|necesito|quisiera)\s+(?:ir|llegar)\s+(?:a|al|hacia)?\s*(.+)/i,
+        /(?:llévame|llevame|ir|vamos|quiero ir|navega|navegar|cómo llego|como llego|lleva|ve)\s+(?:(?:al|a la|a|hacia|hasta|para)\s+)?(?:(?:el|la)\s+)?(.+)/i,
+        /(?:quiero|necesito|quisiera)\s+(?:ir|llegar)\s+(?:(?:al|a la|a|hacia|hasta)\s+)?(?:(?:el|la)\s+)?(.+)/i,
         /(?:a|al|hacia|hasta)\s+(.+)\s+(?:por favor|porfavor|porfa)/i,
         /^(?:a|al)\s+(.+)/i,
       ],
@@ -50,7 +50,9 @@ const AI = (() => {
     // ── Skill: Parar navegación ────────────────
     stop: {
       patterns: [
-        /\b(para|stop|termina|terminemos|llegué|llegue|ya llegué|listo|fin|cancelar|cancela|detente)(?![a-záéíóúñ])/i,
+        // Órdenes breves: «para» solo cuenta como orden si no forma parte de una frase de destino
+        /^(?:\S+\s+){0,2}(para|stop|termina|terminemos|listo|fin|cancelar|cancela|detente)(?:\s+(?:ya|por favor|porfa|la ruta|la navegaci[oó]n))?[.!]*$/i,
+        /(?:^|\s)(?:ya\s+)?llegu[eé](?![a-záéíóúñ])/i,
       ],
       handle() {
         return { text: variar('De acuerdo, nos detenemos aquí.', 'Listo, paramos. Aquí sigo si me necesitas.'), commands: { stop: true } };

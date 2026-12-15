@@ -93,12 +93,19 @@ const ESP32Service = (() => {
     if (_pollTimer) return;
     _setState('connecting');
 
+    // El firmware entregado publica la lectura en /datos; /sensor se mantiene por compatibilidad
+    const rutas = ['/datos', '/sensor'];
+    let ruta = 0;
     const poll = async () => {
       if (!_ip) return;
       try {
-        const res = await fetch(`http://${_ip}:${HTTP_PORT}/sensor`, {
+        let res = await fetch(`http://${_ip}:${HTTP_PORT}${rutas[ruta]}`, {
           signal: AbortSignal.timeout(1500),
         });
+        if (!res.ok && res.status === 404) {
+          ruta = (ruta + 1) % rutas.length;
+          res = await fetch(`http://${_ip}:${HTTP_PORT}${rutas[ruta]}`, { signal: AbortSignal.timeout(1500) });
+        }
         if (res.ok) {
           const txt = await res.text();
           _handleRaw(txt.trim());
@@ -163,7 +170,7 @@ const ESP32Service = (() => {
 
       if (typeof raw === 'string' && raw.startsWith('{')) {
         const obj = JSON.parse(raw);
-        dist = obj.distance ?? obj.dist ?? obj.d ?? null;
+        dist = obj.distance ?? obj.distancia ?? obj.dist ?? obj.cm ?? obj.d ?? null;
       } else {
         dist = parseFloat(raw);
       }

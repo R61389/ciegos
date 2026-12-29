@@ -3,7 +3,11 @@ Uso:  python evaluar_ollama.py vozurbana        (modelo entrenado)
       python evaluar_ollama.py qwen3.5:4b        (modelo base, para comparar)"""
 import json, sys, time, unicodedata, collections, urllib.request
 modelo = sys.argv[1]
-sistema = open("sistema.txt", encoding="utf-8").read()
+# Mismo mensaje de sistema que el Modelfile y el entrenamiento (no se lee de sistema.txt para evitar versiones viejas)
+sistema = ("Eres el intérprete de comandos de VozUrbana, asistente de movilidad para personas con discapacidad visual en "
+           "Cochabamba. Devuelve solo un JSON con la clave \"intencion\" (navegar, detener, repetir, tiempo_restante, "
+           "guardar_ruta, mis_rutas, emergencia, cambiar_ruta, clima, eventos, hora, saludo, gracias, estado_baston o "
+           "desconocido) y, si es navegar, la clave \"destino\".")
 norm = lambda s: "".join(c for c in unicodedata.normalize("NFKD", str(s or "").lower()) if not unicodedata.combining(c)).strip()
 bien, total, inventadas = collections.Counter(), collections.Counter(), collections.Counter()
 validas = {"navegar", "detener", "repetir", "tiempo_restante", "guardar_ruta", "mis_rutas", "emergencia", "cambiar_ruta",

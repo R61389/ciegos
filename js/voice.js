@@ -127,10 +127,15 @@ const Voice = (() => {
     u.volume = 1.0;
     if (_synthVoice) u.voice = _synthVoice;
 
-    u.onstart = () => { _speaking = true; UI.startWave(); };
-
-    u.onend = () => {
-      LOG.info('🔊 Fin de síntesis nativa');
+    // En Chrome para Android, onend a veces no llega (voz sin cargar, pausa, recolección de la frase):
+    // la app quedaba en «hablando» con el micrófono apagado. Un vigilante cierra la frase en cualquier caso.
+    let terminado = false, empezo = false;
+    const sintesis = window.speechSynthesis;
+    const terminar = (motivo) => {
+      if (terminado) return;
+      terminado = true;
+      clearInterval(vigia); clearTimeout(limite);
+      if (motivo) { LOG.warn('Síntesis cerrada por el vigilante:', motivo); sintesis.cancel(); }
       _speaking = false; _abrirVentana();
       UI.stopWave();
       setTimeout(() => {
@@ -142,28 +147,20 @@ const Voice = (() => {
       }, SILENCE_AFTER_SPEAK);
     };
 
-    u.onerror = (e) => {
-      LOG.warn('SpeechSynthesis error:', e.error);
-      _speaking = false; _abrirVentana();
-      UI.stopWave();
-      setTimeout(() => {
-        const antes = _recognition;
-        if (cb) cb();
-        // Si la respuesta ya abrió el micrófono (p. ej., esperar «sí» o «no»), no se reinicia:
-        // un segundo encendido cortaba al primero y se perdía la respuesta del usuario
-        if (_recognition === antes) _resumeMic();
-      }, SILENCE_AFTER_SPEAK);
-    };
+    u.onstart = () => { empezo = true; _speaking = true; UI.startWave(); };
+    u.onend   = () => { LOG.info('🔊 Fin de síntesis nativa'); terminar(); };
+    u.onerror = (e) => { LOG.warn('SpeechSynthesis error:', e.error); terminar(); };
+    window._vuFrase = u;   // conservar la referencia: sin ella Chrome puede descartar la frase y no avisar el final
 
-    // Workaround Chrome ~15s pause bug
-    const keepAlive = setInterval(() => {
-      if (window.speechSynthesis.speaking) {
-        window.speechSynthesis.pause();
-        window.speechSynthesis.resume();
-      } else { clearInterval(keepAlive); }
-    }, 10000);
+    const t0 = Date.now();
+    const vigia = setInterval(() => {
+      const ocupado = sintesis.speaking || sintesis.pending;
+      if (empezo && !ocupado) terminar('sin evento de fin');
+      else if (!empezo && !ocupado && Date.now() - t0 > 3000) terminar('no empezó a hablar');
+    }, 500);
+    const limite = setTimeout(() => terminar('tiempo máximo'), Math.max(6000, text.length * 120 + 4000));
 
-    setTimeout(() => window.speechSynthesis.speak(u), 60);
+    setTimeout(() => sintesis.speak(u), 60);
   }
 
   // ═══════════════════════════════════════════════

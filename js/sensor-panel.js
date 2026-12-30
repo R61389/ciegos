@@ -240,7 +240,17 @@ const SensorPanel = (() => {
     }
   }
 
+  let _estadoPrevio = 'disconnected';
   function _onStateChange(state) {
+    // Avisos por voz: el usuario ciego no ve el indicador del panel
+    if (typeof Voice !== 'undefined') {
+      if (state === 'connected' && _estadoPrevio !== 'connected') {
+        Voice.speak('Bastón conectado.');
+      } else if (_estadoPrevio === 'connected' && (state === 'reconnecting' || state === 'disconnected')) {
+        Voice.speakNow('Atención: perdí la conexión con el bastón. Usa el bastón con cuidado mientras intento reconectar.');
+      }
+    }
+    _estadoPrevio = state;
     _updateBadge(state);
     _updateFAB(0, state);
 

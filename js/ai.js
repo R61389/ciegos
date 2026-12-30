@@ -375,7 +375,18 @@ const AI = (() => {
       case 'cambiar_ruta':   return { text: '', commands: { altRoute: true } };
       case 'clima':          return { text: '', commands: { weather: true } };
       case 'eventos':        return { text: '', commands: { events: true } };
-      case 'estado_baston':  return { text: 'El estado del bastón se muestra en el panel del sensor.', commands: {} };
+      case 'estado_baston': {
+        // Respuesta hablada: el usuario no ve el panel del sensor
+        const est = (typeof ESP32Service !== 'undefined') ? ESP32Service.getState() : 'disconnected';
+        if (est !== 'connected') {
+          return { text: est === 'reconnecting' || est === 'connecting'
+            ? 'Estoy intentando conectarme con el bastón. Revisa que esté encendido.'
+            : 'El bastón no está conectado. Enciéndelo y pídele a un acompañante que escriba su dirección en el panel del sensor.', commands: {} };
+        }
+        const d = ESP32Service.getDistance();
+        return { text: d == null ? 'El bastón está conectado.'
+          : `El bastón está conectado. El obstáculo más cercano está a ${Math.round(d)} centímetros.`, commands: {} };
+      }
       default:               return null;
     }
   }

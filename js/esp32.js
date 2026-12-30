@@ -135,25 +135,24 @@ const ESP32Service = (() => {
     } else {
       _reconnectAttempts++;
       if (_reconnectAttempts >= MAX_RECONNECT) {
-        _setState('disconnected');
+        // Se sigue intentando cada 20 s: si el bastón se apaga y se vuelve a encender, la app lo recupera sola
         _stopPolling();
-        LOG.warn('[ESP32] Sin respuesta, desconectado');
+        LOG.warn('[ESP32] Sin respuesta; se reintentará');
+        _scheduleReconnect();
       }
     }
   }
 
   // ─── Reconexión exponencial ───────────────────
   function _scheduleReconnect() {
+    clearTimeout(_reconnectTimer);
     _setState('reconnecting');
     _reconnectAttempts++;
     const delay = Math.min(RECONNECT_BASE_MS * Math.pow(1.5, _reconnectAttempts - 1), 20000);
     LOG.info(`[ESP32] Reconectando en ${(delay / 1000).toFixed(1)}s (intento ${_reconnectAttempts})`);
 
     _reconnectTimer = setTimeout(() => {
-      if (_reconnectAttempts >= MAX_RECONNECT) {
-        _setState('disconnected');
-        return;
-      }
+      if (!_ip) return;   // desconexión manual
       if (_usePolling) {
         _stopPolling();
         _startPolling();
